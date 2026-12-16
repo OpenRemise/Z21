@@ -1,0 +1,11 @@
+description: Z21 protocol for open LAN interface
+url: https://www.z21.eu
+documentation: https://github.com/OpenRemise/Z21/blob/master/README.md
+repository: https://github.com/OpenRemise/Z21.git
+issues: https://github.com/OpenRemise/Z21/issues
+
+maintainers:
+  - "Vincent Hamp <vincent.hamp@openremise.at>"
+
+dependencies:
+  idf: ">=5.2.0"
