@@ -134,7 +134,7 @@ void Server::transmit(z21::Socket const& sock,
                             reinterpret_cast<sockaddr const*>(&sock.addr),
                             sock.len)};
       len < 0) {
-    printf("sendto failed %s\n", strerror(errno));
+    fprintf(stderr, "sendto failed %s\n", strerror(errno));
     std::exit(-1);
   }
 
@@ -360,17 +360,22 @@ void Server::receive() {
   std::array<uint8_t, Z21_MAX_PAYLOAD_SIZE> rx;
 
   // Receive UDP datasets using recvfrom and execute them
-  if (auto const len{recvfrom(_sock,
-                              reinterpret_cast<char*>(std::data(rx)),
-                              sizeof(rx) - 1,
-                              0,
-                              reinterpret_cast<sockaddr*>(&dest_addr_ip4),
-                              &socklen)};
-      len >= 0) {
-    ServerBase::receive(
-      {_sock, reinterpret_cast<sockaddr*>(&dest_addr_ip4), socklen},
-      {std::data(rx), static_cast<size_t>(len)});
-    execute();
+  for (auto const readfds{select_sockets(_socks, timeval{})};
+       auto sock : _socks) {
+    if (!FD_ISSET(sock, &readfds)) continue;
+
+    if (auto const len{recvfrom(sock,
+                                reinterpret_cast<char*>(std::data(rx)),
+                                sizeof(rx) - 1,
+                                0,
+                                reinterpret_cast<sockaddr*>(&dest_addr_ip4),
+                                &socklen)};
+        len >= 0) {
+      ServerBase::receive(
+        {sock, reinterpret_cast<sockaddr*>(&dest_addr_ip4), socklen},
+        {std::data(rx), static_cast<size_t>(len)});
+      execute();
+    }
   }
 }
 

@@ -3,14 +3,12 @@
 #include <cstdio>
 #include <cstring>
 #include <thread>
-#include "get_socket.hpp"
 #include "server.hpp"
+#include "utility.hpp"
 
 namespace {
 
-using namespace std::chrono_literals;
-
-void server_task(int sock) {
+void server_task(decltype(open_sockets()) const& socks) {
   // IPv4 Internet domain socket address
   sockaddr_in dest_addr_ip4;
   socklen_t socklen{sizeof(dest_addr_ip4)};
@@ -20,23 +18,25 @@ void server_task(int sock) {
 
   // Receive UDP datasets using recvfrom and execute them in an endless loop
   for (Server server;;) {
-    if (auto const len{recvfrom(sock,
-                                reinterpret_cast<char*>(data(rx)),
-                                sizeof(rx) - 1,
-                                0,
-                                reinterpret_cast<sockaddr*>(&dest_addr_ip4),
-                                &socklen)};
-        len < 0) {
-      printf("recvfrom failed %s\n", strerror(errno));
-      std::exit(-1);
-    } else if (len > 0) {
-      server.receive(
-        {sock, reinterpret_cast<sockaddr*>(&dest_addr_ip4), socklen},
-        {data(rx), static_cast<size_t>(len)});
-      server.execute();
-    }
+    for (auto const readfds{select_sockets(socks)}; auto sock : socks) {
+      if (!FD_ISSET(sock, &readfds)) continue;
 
-    std::this_thread::sleep_for(10ms);
+      if (auto const len{recvfrom(sock,
+                                  reinterpret_cast<char*>(data(rx)),
+                                  sizeof(rx) - 1,
+                                  0,
+                                  reinterpret_cast<sockaddr*>(&dest_addr_ip4),
+                                  &socklen)};
+          len < 0) {
+        fprintf(stderr, "recvfrom failed %s\n", strerror(errno));
+        std::exit(EXIT_FAILURE);
+      } else if (len > 0) {
+        server.receive(
+          {sock, reinterpret_cast<sockaddr*>(&dest_addr_ip4), socklen},
+          {data(rx), static_cast<size_t>(len)});
+        server.execute();
+      }
+    }
   }
 }
 
@@ -44,13 +44,17 @@ void server_task(int sock) {
 
 // ESP32 entry point
 extern "C" void app_main() {
-  if (auto const sock{get_blocking_socket()}; sock >= 0) {
-    printf("socket bound, port %d\n", z21::port);
-    std::thread server_thread{server_task, sock};
+  if (auto const socks{open_sockets()};
+      std::ranges::none_of(socks, [](auto sock) { return sock == -1; })) {
+    printf("sockets bound on ports %d, %d, %d\n",
+           z21::ports[0uz],
+           z21::ports[1uz],
+           z21::ports[2uz]);
+    std::thread server_thread{server_task, socks};
     server_thread.join();
   } else {
-    printf("socket failed %s\n", strerror(errno));
-    std::exit(-1);
+    fprintf(stderr, "open_sockets failed %s\n", strerror(errno));
+    std::exit(EXIT_FAILURE);
   }
 }
 

@@ -4,13 +4,13 @@
 #include <QWidget>
 #include <z21/z21.hpp>
 #include "accessory_list.hpp"
-#include "get_socket.hpp"
 #include "led.hpp"
 #include "loco_list.hpp"
 #include "log.hpp"
 #include "settings.hpp"
 #include "system.hpp"
 #include "turnout_list.hpp"
+#include "utility.hpp"
 
 using ServerBase = z21::server::Base<z21::server::intf::System,
                                      z21::server::intf::Dcc,
@@ -107,6 +107,6 @@ private:
   ::System* _system{new ::System{this}};
   ::Settings* _settings{new ::Settings{this}};
 
-  int _sock{get_non_blocking_socket()};
+  decltype(open_sockets()) _socks{open_sockets()};
   bool _connected{};
 };
