@@ -13,18 +13,21 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-/// UDP port
+/// Platform dependent headers
 ///
-/// \file   z21/port.hpp
+/// \file   z21/platform.hpp
 /// \author Vincent Hamp
-/// \date   04/11/2023
+/// \date   19/04/2024
 
 #pragma once
 
-#include <cstdint>
-
-namespace z21 {
-
-inline constexpr uint16_t port{21105u};
-
-} // namespace z21
+// https://stackoverflow.com/questions/67726142/how-can-i-use-sys-socket-h-on-windows
+// https://stackoverflow.com/questions/3531474/socklen-t-undeclared-when-compiling-c-code
+#if defined(_WIN32)
+#  include <winsock2.h>
+#  include <ws2tcpip.h>
+#else
+#  include <arpa/inet.h>
+#  include <sys/socket.h>
+#  include <unistd.h>
+#endif

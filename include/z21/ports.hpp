@@ -13,26 +13,29 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-/// Platform dependent socket header
+/// UDP port
 ///
-/// \file   z21/socket.h
+/// \file   z21/ports.hpp
 /// \author Vincent Hamp
-/// \date   19/04/2024
+/// \date   04/11/2023
 
 #pragma once
 
-// https://stackoverflow.com/questions/67726142/how-can-i-use-sys-socket-h-on-windows
-// https://stackoverflow.com/questions/3531474/socklen-t-undeclared-when-compiling-c-code
-#if defined __has_include
-#  if __has_include(<arpa/inet.h>)
-#    include <arpa/inet.h>
-#  endif
-#  if __has_include(<sys/socket.h>)
-#    include <sys/socket.h>
-#  endif
-#  if __has_include(<ws2tcpip.h>)
-#    include <ws2tcpip.h>
-#  endif
-#else
-#  error "__has_include not supported"
-#endif
+#include <array>
+#include <cstdint>
+
+namespace z21 {
+
+/// Port used by Z21 App
+inline constexpr uint16_t scan_port{21105u};
+
+/// Port used by Z21 Maintenance Tool and Z21 Suite
+inline constexpr uint16_t main_port{21106u};
+
+/// Port used by Z21 Maintenance Tool Z21 Suite for discovery and updates
+inline constexpr uint16_t bl_port{34472u};
+
+/// Array of all Z21 ports
+inline constexpr std::array ports{scan_port, main_port, bl_port};
+
+} // namespace z21

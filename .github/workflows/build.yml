@@ -12,7 +12,8 @@ jobs:
     runs-on: ubuntu-26.04
     strategy:
       matrix:
-        esp_idf_version: [latest, v6.1, v6.0.3, v5.5.5, v5.4.4, v5.3.5, v5.2.7]
+        esp_idf_version:
+          [latest, v6.1.1, v6.0.3, v5.5.7, v5.4.5, v5.3.6, v5.2.8]
     steps:
       - uses: actions/checkout@v7
         with:

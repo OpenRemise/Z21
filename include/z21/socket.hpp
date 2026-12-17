@@ -22,7 +22,7 @@
 #pragma once
 
 #include <cstring>
-#include "socket.h"
+#include "platform.hpp"
 
 namespace z21 {
 
