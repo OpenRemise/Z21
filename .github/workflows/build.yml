@@ -12,8 +12,7 @@ jobs:
     runs-on: ubuntu-26.04
     strategy:
       matrix:
-        esp_idf_version:
-          [latest, v6.1.1, v6.0.3, v5.5.7, v5.4.5, v5.3.6, v5.2.8]
+        esp_idf_version: [latest, v6.1.1, v6.0.3, v5.5.7, v5.4.5]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -25,7 +24,7 @@ jobs:
           target: esp32
 
   x86_64-linux-gnu-gcc:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
         with:
@@ -46,7 +45,7 @@ jobs:
           path: ${{ env.ARTIFACT_PATH }}
 
   x86_64-w64-mingw32-gcc:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
         with:

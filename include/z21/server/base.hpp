@@ -31,6 +31,7 @@
 #include "../datasets.hpp"
 #include "../db0.hpp"
 #include "../exor.hpp"
+#include "../header.hpp"
 #include "../hw_type.hpp"
 #include "../railcom_data.hpp"
 #include "../socket.hpp"
@@ -86,21 +87,14 @@ public:
     auto first{cbegin(payload)};
     auto const last{cend(payload)};
     while (last - first >= 4 && !full(datasets)) {
-      auto const len{first[0uz]};
+      auto const len{little_endian_data2uint16(first) & 0x7FFFu};
 
       // Payload might be zero padded
       // (e.g. entering the "steering" mode of the app does trigger padding)
       if (!len || len > Z21_MAX_DATASET_SIZE)
         return logf('C', sock, "Length out of range");
 
-      auto& [header, chunk]{*end(datasets)};
-      header = static_cast<Header>(first[2uz]);
-      std::ranges::copy_n(
-        first + 4,
-        static_cast<std::iter_difference_t<decltype(chunk)>>(len - 4uz),
-        begin(chunk));
-      chunk.resize(static_cast<decltype(chunk)::size_type>(len - 4uz));
-      datasets.push_back();
+      datasets.push_back({first, first + len});
       first += len;
     }
   }
@@ -1366,7 +1360,7 @@ private:
     // Don't attach entry to reply if we got address 0
     auto const length{railcom_data.loco_address ? 0x11uz : 0x04uz};
 
-    std::array<uint8_t, 0x11uz> const chunk{
+    std::array<uint8_t, 0x11uz> const dataset{
       static_cast<uint8_t>(length),                              // Length
       0x00u,                                                     //
       std::to_underlying(Header::LAN_RAILCOM_DATACHANGED),       // Header
@@ -1385,7 +1379,7 @@ private:
       railcom_data.qos,                                          //
       0x00u                                                      // Reserved
     };
-    std::span<uint8_t const> reply{cbegin(chunk), length};
+    std::span<uint8_t const> reply{cbegin(dataset), length};
 
     //
     if (sock) {
@@ -1485,393 +1479,375 @@ private:
     auto& [sock, client]{*it};
 
     while (!empty(client.datasets)) {
-      switch (auto const& [header, chunk]{client.datasets.front()}; header) {
+      switch (auto const& dataset{client.datasets.front()};
+              static_cast<Header>(dataset[2uz])) {
         case Header::LAN_GET_SERIAL_NUMBER:
-          if (size(chunk) == 0x04uz - 4uz) {
-            logf('C', sock, "LAN_GET_SERIAL_NUMBER", chunk);
+          if (size(dataset) == 0x04uz) {
+            logf('C', sock, "LAN_GET_SERIAL_NUMBER", dataset);
             lanGetSerialNumber(sock);
           }
           break;
 
         case Header::LAN_GET_COMMON_SETTINGS:
-          if (size(chunk) == 0x04uz - 4uz) {
-            logf('C', sock, "LAN_GET_COMMON_SETTINGS", chunk);
+          if (size(dataset) == 0x04uz) {
+            logf('C', sock, "LAN_GET_COMMON_SETTINGS", dataset);
             if constexpr (std::derived_from<Base, intf::Settings>)
               lanGetCommonSettings(sock);
           }
           break;
 
         case Header::LAN_SET_COMMON_SETTINGS:
-          if (size(chunk) == 0x0Euz - 4uz) {
-            logf('C', sock, "LAN_SET_COMMON_SETTINGS", chunk);
+          if (size(dataset) == 0x0Euz) {
+            logf('C', sock, "LAN_SET_COMMON_SETTINGS", dataset);
             if constexpr (std::derived_from<Base, intf::Settings>)
               lanSetCommonSettings(
                 sock,
                 CommonSettings{
-                  .enable_railcom = static_cast<bool>(chunk[0uz]),
+                  .enable_railcom = static_cast<bool>(dataset[4uz]),
                   .enable_bit_modify_on_long_address =
-                    static_cast<bool>(chunk[1uz]),
+                    static_cast<bool>(dataset[5uz]),
                   .key_stop_mode =
-                    static_cast<CommonSettings::KeyStopMode>(chunk[2uz]),
+                    static_cast<CommonSettings::KeyStopMode>(dataset[6uz]),
                   .programming_type =
-                    static_cast<CommonSettings::ProgrammingType>(chunk[3uz]),
+                    static_cast<CommonSettings::ProgrammingType>(dataset[7uz]),
                   .enable_loconet_current_source =
-                    static_cast<bool>(chunk[4uz]),
-                  .loconet_fast_clock_rate = chunk[5uz],
-                  .loconet_mode = chunk[6uz],
+                    static_cast<bool>(dataset[8uz]),
+                  .loconet_fast_clock_rate = dataset[9uz],
+                  .loconet_mode = dataset[10uz],
                   .ext_settings =
-                    static_cast<CommonSettings::ExtFlags>(chunk[7uz]),
-                  .purging_time = chunk[8uz],
-                  .bus_settings = chunk[9uz]});
+                    static_cast<CommonSettings::ExtFlags>(dataset[11uz]),
+                  .purging_time = dataset[12uz],
+                  .bus_settings = dataset[13uz]});
           }
           break;
 
         case Header::LAN_GET_MMDCC_SETTINGS:
-          if (size(chunk) == 0x04uz - 4uz) {
-            logf('C', sock, "LAN_GET_MMDCC_SETTINGS", chunk);
+          if (size(dataset) == 0x04uz) {
+            logf('C', sock, "LAN_GET_MMDCC_SETTINGS", dataset);
             if constexpr (std::derived_from<Base, intf::Settings>)
               lanGetMmDccSettings(sock);
           }
           break;
 
         case Header::LAN_SET_MMDCC_SETTINGS:
-          if (size(chunk) == 0x14uz - 4uz) {
-            logf('C', sock, "LAN_SET_MMDCC_SETTINGS", chunk);
+          if (size(dataset) == 0x14uz) {
+            logf('C', sock, "LAN_SET_MMDCC_SETTINGS", dataset);
             if constexpr (std::derived_from<Base, intf::Settings>)
               lanSetMmDccSettings(
                 sock,
                 MmDccSettings{
-                  .startup_reset_package_count = chunk[0uz],
-                  .continue_reset_packet_count = chunk[1uz],
-                  .program_package_count = chunk[2uz],
-                  .bit_verify_to_one = static_cast<bool>(chunk[3uz]),
-                  .programming_ack_current = chunk[10uz],
-                  .flags = static_cast<MmDccSettings::Flags>(chunk[11uz]),
+                  .startup_reset_package_count = dataset[4uz],
+                  .continue_reset_packet_count = dataset[5uz],
+                  .program_package_count = dataset[6uz],
+                  .bit_verify_to_one = static_cast<bool>(dataset[7uz]),
+                  .programming_ack_current = dataset[14uz],
+                  .flags = static_cast<MmDccSettings::Flags>(dataset[15uz]),
                   .output_voltage = static_cast<uint16_t>(
-                    static_cast<uint32_t>(chunk[13uz]) << 8u |
-                    static_cast<uint32_t>(chunk[12uz]) << 0u),
+                    static_cast<uint32_t>(dataset[17uz]) << 8u |
+                    static_cast<uint32_t>(dataset[16uz]) << 0u),
                   .programming_voltage = static_cast<uint16_t>(
-                    static_cast<uint32_t>(chunk[15uz]) << 8u |
-                    static_cast<uint32_t>(chunk[14uz]) << 0u)});
+                    static_cast<uint32_t>(dataset[19uz]) << 8u |
+                    static_cast<uint32_t>(dataset[18uz]) << 0u)});
           }
           break;
 
         case Header::LAN_GET_CODE:
-          if (size(chunk) == 0x04uz - 4uz) {
-            logf('C', sock, "LAN_GET_CODE", chunk);
+          if (size(dataset) == 0x04uz) {
+            logf('C', sock, "LAN_GET_CODE", dataset);
             lanGetCode(sock);
           }
           break;
 
         case Header::LAN_GET_HWINFO:
-          if (size(chunk) == 0x04uz - 4uz) {
-            logf('C', sock, "LAN_GET_HWINFO", chunk);
+          if (size(dataset) == 0x04uz) {
+            logf('C', sock, "LAN_GET_HWINFO", dataset);
             lanGetHwInfo(sock);
           }
           break;
 
         // LAN_LOGOFF erases the client, it is crucial to return here!
         case Header::LAN_LOGOFF:
-          if (size(chunk) == 0x04uz - 4uz) {
-            logf('C', sock, "LAN_LOGOFF", chunk);
+          if (size(dataset) == 0x04uz) {
+            logf('C', sock, "LAN_LOGOFF", dataset);
             return lanLogoff(sock, it);
           }
           break;
 
         case Header::LAN_X:
-          if (size(chunk) >= 0x06uz - 4uz) {
+          if (size(dataset) >= 0x06uz) {
 #if Z21_XBUS_ENABLE_CHECKSUM
-            if (exor(chunk)) {
-              logf('C', sock, "Wrong checksum", chunk);
+            if (exor({data(dataset) + 4uz, size(dataset) - 4uz})) {
+              logf('C', sock, "Wrong checksum", dataset);
               break;
             }
 #endif
-            switch (static_cast<XHeader>(chunk[0uz])) {
+            switch (static_cast<XHeader>(dataset[4uz])) {
               case XHeader::LAN_X_21:
-                switch (static_cast<DB0>(chunk[1uz])) {
+                switch (static_cast<DB0>(dataset[5uz])) {
                   case DB0::LAN_X_GET_VERSION:
-                    if (size(chunk) == 0x07uz - 4uz) {
-                      logf('C', sock, "LAN_X_GET_VERSION", chunk);
+                    if (size(dataset) == 0x07uz) {
+                      logf('C', sock, "LAN_X_GET_VERSION", dataset);
                       lanXGetVersion(sock);
                     }
                     break;
                   case DB0::LAN_X_GET_STATUS:
-                    if (size(chunk) == 0x07uz - 4uz) {
-                      logf('C', sock, "LAN_X_GET_STATUS", chunk);
+                    if (size(dataset) == 0x07uz) {
+                      logf('C', sock, "LAN_X_GET_STATUS", dataset);
                       lanXGetStatus(sock);
                     }
                     break;
                   case DB0::LAN_X_SET_TRACK_POWER_OFF:
-                    if (size(chunk) == 0x07uz - 4uz) {
-                      logf('C', sock, "LAN_X_SET_TRACK_POWER_OFF", chunk);
+                    if (size(dataset) == 0x07uz) {
+                      logf('C', sock, "LAN_X_SET_TRACK_POWER_OFF", dataset);
                       lanXSetTrackPowerOff(sock);
                     }
                     break;
                   case DB0::LAN_X_SET_TRACK_POWER_ON:
-                    if (size(chunk) == 0x07uz - 4uz) {
-                      logf('C', sock, "LAN_X_SET_TRACK_POWER_ON", chunk);
+                    if (size(dataset) == 0x07uz) {
+                      logf('C', sock, "LAN_X_SET_TRACK_POWER_ON", dataset);
                       lanXSetTrackPowerOn(sock);
                     }
                     break;
                   default:
-                    logf('C',
-                         sock,
-                         "LAN_X_UNKNOWN_COMMAND",
-                         chunk,
-                         "%02X",
-                         header);
+                    logf('C', sock, "LAN_X_UNKNOWN_COMMAND", dataset);
                     lanXUnknownCommand(sock);
                     break;
                 }
                 break;
 
               case XHeader::LAN_X_22:
-                switch (static_cast<DB0>(chunk[1uz])) {
+                switch (static_cast<DB0>(dataset[5uz])) {
                   case DB0::LAN_X_DCC_READ_REGISTER:
-                    if (size(chunk) == 0x08uz - 4uz) {
-                      logf('C', sock, "LAN_X_DCC_READ_REGISTER", chunk);
+                    if (size(dataset) == 0x08uz) {
+                      logf('C', sock, "LAN_X_DCC_READ_REGISTER", dataset);
                       if constexpr (std::derived_from<Base, intf::Programming>)
                         lanXDccReadRegister(sock);
                     }
                     break;
                   case DB0::LAN_X_CV_READ_ALT:
-                    if (size(chunk) == 0x08uz - 4uz) {
-                      logf('C', sock, "LAN_X_CV_READ_ALT", chunk);
+                    if (size(dataset) == 0x08uz) {
+                      logf('C', sock, "LAN_X_CV_READ_ALT", dataset);
                       if constexpr (std::derived_from<Base, intf::Programming>)
-                        lanXCvRead(sock, static_cast<uint8_t>(chunk[2uz] - 1u));
+                        lanXCvRead(sock,
+                                   static_cast<uint8_t>(dataset[6uz] - 1u));
                     }
                     break;
                   default:
-                    logf('C',
-                         sock,
-                         "LAN_X_UNKNOWN_COMMAND",
-                         chunk,
-                         "%02X",
-                         header);
+                    logf('C', sock, "LAN_X_UNKNOWN_COMMAND", dataset);
                     lanXUnknownCommand(sock);
                     break;
                 }
                 break;
 
               case XHeader::LAN_X_23:
-                switch (static_cast<DB0>(chunk[1uz])) {
+                switch (static_cast<DB0>(dataset[5uz])) {
                   case DB0::LAN_X_DCC_WRITE_REGISTER:
-                    if (size(chunk) == 0x09uz - 4uz) {
-                      logf('C', sock, "LAN_X_DCC_WRITE_REGISTER", chunk);
+                    if (size(dataset) == 0x09uz) {
+                      logf('C', sock, "LAN_X_DCC_WRITE_REGISTER", dataset);
                       if constexpr (std::derived_from<Base, intf::Programming>)
                         lanXDccWriteRegister(sock);
                     }
                     break;
                   case DB0::LAN_X_CV_READ:
-                    if (size(chunk) == 0x09uz - 4uz) {
-                      logf('C', sock, "LAN_X_CV_READ", chunk);
+                    if (size(dataset) == 0x09uz) {
+                      logf('C', sock, "LAN_X_CV_READ", dataset);
                       if constexpr (std::derived_from<Base, intf::Programming>)
-                        lanXCvRead(sock,
-                                   big_endian_data2cv_address(data(chunk) + 2));
+                        lanXCvRead(
+                          sock, big_endian_data2cv_address(data(dataset) + 6));
                     }
                     break;
                   case DB0::LAN_X_CV_READ_ALT:
-                    if (size(chunk) == 0x09uz - 4uz) {
-                      logf('C', sock, "LAN_X_CV_READ_ALT", chunk);
+                    if (size(dataset) == 0x09uz) {
+                      logf('C', sock, "LAN_X_CV_READ_ALT", dataset);
                       if constexpr (std::derived_from<Base, intf::Programming>)
-                        lanXCvRead(sock,
-                                   big_endian_data2cv_address(data(chunk) + 2));
+                        lanXCvRead(
+                          sock, big_endian_data2cv_address(data(dataset) + 6));
                     }
                     break;
                   case DB0::LAN_X_CV_WRITE_ALT:
-                    if (size(chunk) == 0x09uz - 4uz) {
-                      logf('C', sock, "LAN_X_CV_WRITE_ALT", chunk);
+                    if (size(dataset) == 0x09uz) {
+                      logf('C', sock, "LAN_X_CV_WRITE_ALT", dataset);
                       if constexpr (std::derived_from<Base, intf::Programming>)
                         lanXCvWrite(sock,
-                                    static_cast<uint8_t>(chunk[2uz] - 1u),
-                                    chunk[3uz]);
+                                    static_cast<uint8_t>(dataset[6uz] - 1u),
+                                    dataset[7uz]);
                     }
                     break;
                   default:
-                    logf('C',
-                         sock,
-                         "LAN_X_UNKNOWN_COMMAND",
-                         chunk,
-                         "%02X",
-                         header);
+                    logf('C', sock, "LAN_X_UNKNOWN_COMMAND", dataset);
                     lanXUnknownCommand(sock);
                     break;
                 }
                 break;
 
               case XHeader::LAN_X_24:
-                switch (static_cast<DB0>(chunk[1uz])) {
+                switch (static_cast<DB0>(dataset[5uz])) {
                   case DB0::LAN_X_CV_WRITE:
-                    if (size(chunk) == 0x0Auz - 4uz) {
-                      logf('C', sock, "LAN_X_CV_WRITE", chunk);
+                    if (size(dataset) == 0x0Auz) {
+                      logf('C', sock, "LAN_X_CV_WRITE", dataset);
                       if constexpr (std::derived_from<Base, intf::Programming>)
-                        lanXCvWrite(sock,
-                                    big_endian_data2cv_address(data(chunk) + 2),
-                                    chunk[4uz]);
+                        lanXCvWrite(
+                          sock,
+                          big_endian_data2cv_address(data(dataset) + 6),
+                          dataset[8uz]);
                     }
                     break;
                   case DB0::LAN_X_CV_WRITE_ALT:
-                    if (size(chunk) == 0x0Auz - 4uz) {
-                      logf('C', sock, "LAN_X_CV_WRITE_ALT", chunk);
+                    if (size(dataset) == 0x0Auz) {
+                      logf('C', sock, "LAN_X_CV_WRITE_ALT", dataset);
                       if constexpr (std::derived_from<Base, intf::Programming>)
-                        lanXCvWrite(sock,
-                                    big_endian_data2cv_address(data(chunk) + 2),
-                                    chunk[4uz]);
+                        lanXCvWrite(
+                          sock,
+                          big_endian_data2cv_address(data(dataset) + 6),
+                          dataset[8uz]);
                     }
                     break;
                   case DB0::LAN_X_MM_WRITE_BYTE:
-                    if (size(chunk) == 0x0Auz - 4uz) {
-                      logf('C', sock, "LAN_X_MM_WRITE_BYTE", chunk);
+                    if (size(dataset) == 0x0Auz) {
+                      logf('C', sock, "LAN_X_MM_WRITE_BYTE", dataset);
                       if constexpr (std::derived_from<Base, intf::Programming>)
                         lanXMmWriteByte(sock);
                     }
                     break;
                   default:
-                    logf('C',
-                         sock,
-                         "LAN_X_UNKNOWN_COMMAND",
-                         chunk,
-                         "%02X",
-                         header);
+                    logf('C', sock, "LAN_X_UNKNOWN_COMMAND", dataset);
                     lanXUnknownCommand(sock);
                     break;
                 }
                 break;
 
               case XHeader::LAN_X_GET_TURNOUT_INFO:
-                if (size(chunk) == 0x08uz - 4uz ||
-                    size(chunk) == 0x09uz - 4uz) {
-                  logf('C', sock, "LAN_X_GET_TURNOUT_INFO", chunk);
+                if (size(dataset) == 0x08uz || size(dataset) == 0x09uz) {
+                  logf('C', sock, "LAN_X_GET_TURNOUT_INFO", dataset);
                   if constexpr (std::derived_from<Base, intf::Switching>)
                     lanXGetTurnoutInfo(
-                      sock, big_endian_data2accessory_address(data(chunk) + 1));
+                      sock,
+                      big_endian_data2accessory_address(data(dataset) + 5));
                 }
                 break;
 
               case XHeader::LAN_X_GET_EXT_ACCESSORY_INFO:
-                if (size(chunk) == 0x09uz - 4uz) {
-                  logf('C', sock, "LAN_X_GET_EXT_ACCESSORY_INFO", chunk);
+                if (size(dataset) == 0x09uz) {
+                  logf('C', sock, "LAN_X_GET_EXT_ACCESSORY_INFO", dataset);
                   if constexpr (std::derived_from<Base, intf::Switching>)
                     lanXGetExtAccessoryInfo(
-                      sock, big_endian_data2accessory_address(data(chunk) + 1));
+                      sock,
+                      big_endian_data2accessory_address(data(dataset) + 5));
                 }
                 break;
 
               case XHeader::LAN_X_SET_TURNOUT:
-                if (size(chunk) == 0x09uz - 4uz) {
-                  logf('C', sock, "LAN_X_SET_TURNOUT", chunk);
+                if (size(dataset) == 0x09uz) {
+                  logf('C', sock, "LAN_X_SET_TURNOUT", dataset);
                   if constexpr (std::derived_from<Base, intf::Switching>)
                     lanXSetTurnout(
                       sock,
-                      big_endian_data2accessory_address(data(chunk) + 1),
-                      chunk[3uz] & 0b0000'0001u,  // P
-                      chunk[3uz] & 0b0000'1000u,  // A
-                      chunk[3uz] & 0b0010'0000u); // Q
+                      big_endian_data2accessory_address(data(dataset) + 5),
+                      dataset[7uz] & 0b0000'0001u,  // P
+                      dataset[7uz] & 0b0000'1000u,  // A
+                      dataset[7uz] & 0b0010'0000u); // Q
                 }
                 break;
 
               case XHeader::LAN_X_SET_EXT_ACCESSORY:
-                if (size(chunk) == 0x0Auz - 4uz) {
-                  logf('C', sock, "LAN_X_SET_EXT_ACCESSORY", chunk);
+                if (size(dataset) == 0x0Auz) {
+                  logf('C', sock, "LAN_X_SET_EXT_ACCESSORY", dataset);
                   if constexpr (std::derived_from<Base, intf::Switching>)
                     lanXSetExtAccessory(
                       sock,
-                      big_endian_data2accessory_address(data(chunk) + 1),
-                      chunk[3uz]);
+                      big_endian_data2accessory_address(data(dataset) + 5),
+                      dataset[7uz]);
                 }
                 break;
 
               case XHeader::LAN_X_SET_STOP:
-                if (size(chunk) == 0x06uz - 4uz) {
-                  logf('C', sock, "LAN_X_SET_STOP", chunk);
+                if (size(dataset) == 0x06uz) {
+                  logf('C', sock, "LAN_X_SET_STOP", dataset);
                   lanXSetStop(sock);
                 }
                 break;
 
               case XHeader::LAN_X_SET_LOCO_E_STOP:
-                if (size(chunk) == 0x08uz - 4uz) {
-                  logf('C', sock, "LAN_X_SET_LOCO_E_STOP", chunk);
+                if (size(dataset) == 0x08uz) {
+                  logf('C', sock, "LAN_X_SET_LOCO_E_STOP", dataset);
                   if constexpr (std::derived_from<Base, intf::Driving>)
                     lanXSetLocoEStop(
-                      sock, big_endian_data2loco_address(data(chunk) + 2));
+                      sock, big_endian_data2loco_address(data(dataset) + 6));
                 }
                 break;
 
               case XHeader::LAN_X_E3:
-                switch (static_cast<DB0>(chunk[1uz])) {
+                switch (static_cast<DB0>(dataset[5uz])) {
                   case DB0::LAN_X_PURGE_LOCO:
-                    if (size(chunk) == 0x09uz - 4uz) {
-                      logf('C', sock, "LAN_X_PURGE_LOCO", chunk);
+                    if (size(dataset) == 0x09uz) {
+                      logf('C', sock, "LAN_X_PURGE_LOCO", dataset);
                       if constexpr (std::derived_from<Base, intf::Driving>)
                         lanXPurgeLoco(
-                          sock, big_endian_data2loco_address(data(chunk) + 2));
+                          sock,
+                          big_endian_data2loco_address(data(dataset) + 6));
                     }
                     break;
                   case DB0::LAN_X_GET_LOCO_INFO:
-                    if (size(chunk) == 0x09uz - 4uz) {
-                      logf('C', sock, "LAN_X_GET_LOCO_INFO", chunk);
+                    if (size(dataset) == 0x09uz) {
+                      logf('C', sock, "LAN_X_GET_LOCO_INFO", dataset);
                       if constexpr (std::derived_from<Base, intf::Driving>)
                         lanXGetLocoInfo(
-                          sock, big_endian_data2loco_address(data(chunk) + 2));
+                          sock,
+                          big_endian_data2loco_address(data(dataset) + 6));
                     }
                     break;
                   default:
-                    logf('C',
-                         sock,
-                         "LAN_X_UNKNOWN_COMMAND",
-                         chunk,
-                         "%02X",
-                         header);
+                    logf('C', sock, "LAN_X_UNKNOWN_COMMAND", dataset);
                     lanXUnknownCommand(sock);
                     break;
                 }
                 break;
 
               case XHeader::LAN_X_E4:
-                switch (static_cast<DB0>(chunk[1uz])) {
+                switch (static_cast<DB0>(dataset[5uz])) {
                   case DB0::LAN_X_SET_LOCO_DRIVE_14:
-                    if (size(chunk) == 0x0Auz - 4uz) {
-                      logf('C', sock, "LAN_X_SET_LOCO_DRIVE", chunk);
+                    if (size(dataset) == 0x0Auz) {
+                      logf('C', sock, "LAN_X_SET_LOCO_DRIVE", dataset);
                       if constexpr (std::derived_from<Base, intf::Driving>)
                         lanXSetLocoDrive(
                           sock,
-                          big_endian_data2loco_address(data(chunk) + 2),
+                          big_endian_data2loco_address(data(dataset) + 6),
                           LocoInfo::DCC14,
-                          chunk[4uz]);
+                          dataset[8uz]);
                     }
                     break;
                   case DB0::LAN_X_SET_LOCO_DRIVE_28:
-                    if (size(chunk) == 0x0Auz - 4uz) {
-                      logf('C', sock, "LAN_X_SET_LOCO_DRIVE", chunk);
+                    if (size(dataset) == 0x0Auz) {
+                      logf('C', sock, "LAN_X_SET_LOCO_DRIVE", dataset);
                       if constexpr (std::derived_from<Base, intf::Driving>)
                         lanXSetLocoDrive(
                           sock,
-                          big_endian_data2loco_address(data(chunk) + 2),
+                          big_endian_data2loco_address(data(dataset) + 6),
                           LocoInfo::DCC28,
-                          chunk[4uz]);
+                          dataset[8uz]);
                     }
                     break;
                   case DB0::LAN_X_SET_LOCO_DRIVE_128:
-                    if (size(chunk) == 0x0Auz - 4uz) {
-                      logf('C', sock, "LAN_X_SET_LOCO_DRIVE", chunk);
+                    if (size(dataset) == 0x0Auz) {
+                      logf('C', sock, "LAN_X_SET_LOCO_DRIVE", dataset);
                       if constexpr (std::derived_from<Base, intf::Driving>)
                         lanXSetLocoDrive(
                           sock,
-                          big_endian_data2loco_address(data(chunk) + 2),
+                          big_endian_data2loco_address(data(dataset) + 6),
                           LocoInfo::DCC128,
-                          chunk[4uz]);
+                          dataset[8uz]);
                     }
                     break;
 
                   case DB0::LAN_X_SET_LOCO_FUNCTION:
-                    if (size(chunk) == 0x0Auz - 4uz) {
-                      logf('C', sock, "LAN_X_SET_LOCO_FUNCTION", chunk);
+                    if (size(dataset) == 0x0Auz) {
+                      logf('C', sock, "LAN_X_SET_LOCO_FUNCTION", dataset);
                       if constexpr (std::derived_from<Base, intf::Driving>)
                         lanXSetLocoFunction(
                           sock,
-                          big_endian_data2loco_address(data(chunk) + 2),
-                          chunk[4uz] >> 6uz,
-                          chunk[4uz] & 0x3Fu);
+                          big_endian_data2loco_address(data(dataset) + 6),
+                          dataset[8uz] >> 6uz,
+                          dataset[8uz] & 0x3Fu);
                     }
                     break;
 
@@ -1885,128 +1861,118 @@ private:
                   case DB0::LAN_X_SET_LOCO_FUNCTION_GROUP_8: [[fallthrough]];
                   case DB0::LAN_X_SET_LOCO_FUNCTION_GROUP_9: [[fallthrough]];
                   case DB0::LAN_X_SET_LOCO_FUNCTION_GROUP_10:
-                    if (size(chunk) == 0x0Auz - 4uz) {
-                      logf('C', sock, "LAN_X_SET_LOCO_FUNCTION_GROUP", chunk);
+                    if (size(dataset) == 0x0Auz) {
+                      logf('C', sock, "LAN_X_SET_LOCO_FUNCTION_GROUP", dataset);
                       if constexpr (std::derived_from<Base, intf::Driving>)
                         lanXSetLocoFunctionGroup(
                           sock,
-                          big_endian_data2loco_address(data(chunk) + 2),
-                          chunk[1uz],
-                          chunk[4uz]);
+                          big_endian_data2loco_address(data(dataset) + 6),
+                          dataset[5uz],
+                          dataset[8uz]);
                     }
                     break;
 
                   case DB0::LAN_X_SET_LOCO_BINARY_STATE:
-                    if (size(chunk) == 0x0Auz - 4uz) {
-                      logf('C', sock, "LAN_X_SET_LOCO_BINARY_STATE", chunk);
+                    if (size(dataset) == 0x0Auz) {
+                      logf('C', sock, "LAN_X_SET_LOCO_BINARY_STATE", dataset);
                       if constexpr (std::derived_from<Base, intf::Driving>)
                         lanXSetLocoBinaryState(sock);
                     }
                     break;
 
                   default:
-                    logf('C',
-                         sock,
-                         "LAN_X_UNKNOWN_COMMAND",
-                         chunk,
-                         "%02X",
-                         header);
+                    logf('C', sock, "LAN_X_UNKNOWN_COMMAND", dataset);
                     lanXUnknownCommand(sock);
                     break;
                 }
                 break;
 
               case XHeader::LAN_X_E6:
-                switch (static_cast<DB0>(chunk[1uz])) {
+                switch (static_cast<DB0>(dataset[5uz])) {
                   case DB0::LAN_X_CV_POM:
-                    switch (chunk[4uz] & 0xFCu) {
+                    switch (dataset[8uz] & 0xFCu) {
                       case 0xECu:
-                        if (size(chunk) == 0x0Cuz - 4uz) {
-                          logf('C', sock, "LAN_X_CV_POM_WRITE_BYTE", chunk);
+                        if (size(dataset) == 0x0Cuz) {
+                          logf('C', sock, "LAN_X_CV_POM_WRITE_BYTE", dataset);
                           if constexpr (std::derived_from<Base,
                                                           intf::Programming>)
                             lanXCvPomWriteByte(
                               sock,
-                              big_endian_data2loco_address(data(chunk) + 2),
-                              big_endian_data2cv_address(data(chunk) + 4),
-                              chunk[6uz]);
+                              big_endian_data2loco_address(data(dataset) + 6),
+                              big_endian_data2cv_address(data(dataset) + 8),
+                              dataset[10uz]);
                         }
                         break;
                       case 0xE8u:
-                        if (size(chunk) == 0x0Cuz - 4uz) {
-                          logf('C', sock, "LAN_X_CV_POM_WRITE_BIT", chunk);
+                        if (size(dataset) == 0x0Cuz) {
+                          logf('C', sock, "LAN_X_CV_POM_WRITE_BIT", dataset);
                           if constexpr (std::derived_from<Base,
                                                           intf::Programming>)
                             lanXCvPomWriteBit(sock);
                         }
                         break;
                       case 0xE4u:
-                        if (size(chunk) == 0x0Cuz - 4uz) {
-                          logf('C', sock, "LAN_X_CV_POM_READ_BYTE", chunk);
+                        if (size(dataset) == 0x0Cuz) {
+                          logf('C', sock, "LAN_X_CV_POM_READ_BYTE", dataset);
                           if constexpr (std::derived_from<Base,
                                                           intf::Programming>)
                             lanXCvPomReadByte(
                               sock,
-                              big_endian_data2loco_address(data(chunk) + 2),
-                              big_endian_data2cv_address(data(chunk) + 4));
+                              big_endian_data2loco_address(data(dataset) + 6),
+                              big_endian_data2cv_address(data(dataset) + 8));
                         }
                         break;
                     }
                     break;
                   case DB0::LAN_X_CV_POM_ACCESSORY:
-                    switch (chunk[4uz] & 0xFCu) {
+                    switch (dataset[8uz] & 0xFCu) {
                       case 0xECu:
-                        if (size(chunk) == 0x0Cuz - 4uz) {
+                        if (size(dataset) == 0x0Cuz) {
                           logf('C',
                                sock,
                                "LAN_X_CV_POM_ACCESSORY_WRITE_BYTE",
-                               chunk);
+                               dataset);
                           if constexpr (std::derived_from<Base,
                                                           intf::Programming>)
                             lanXCvPomAccessoryWriteByte(
                               sock,
-                              stupid_data2accessory_address(data(chunk) + 2),
-                              big_endian_data2cv_address(data(chunk) + 4),
-                              chunk[6uz],
-                              chunk[3uz] & 0x08u);
+                              stupid_data2accessory_address(data(dataset) + 6),
+                              big_endian_data2cv_address(data(dataset) + 8),
+                              dataset[10uz],
+                              dataset[7uz] & 0x08u);
                         }
                         break;
                       case 0xE8u:
-                        if (size(chunk) == 0x0Cuz - 4uz) {
+                        if (size(dataset) == 0x0Cuz) {
                           logf('C',
                                sock,
                                "LAN_X_CV_POM_ACCESSORY_WRITE_BIT",
-                               chunk);
+                               dataset);
                           if constexpr (std::derived_from<Base,
                                                           intf::Programming>)
                             lanXCvPomAccessoryWriteBit(sock);
                         }
                         break;
                       case 0xE4u:
-                        if (size(chunk) == 0x0Cuz - 4uz) {
+                        if (size(dataset) == 0x0Cuz) {
                           logf('C',
                                sock,
                                "LAN_X_CV_POM_ACCESSORY_READ_BYTE",
-                               chunk);
+                               dataset);
                           if constexpr (std::derived_from<Base,
                                                           intf::Programming>)
                             lanXCvPomAccessoryReadByte(
                               sock,
-                              stupid_data2accessory_address(data(chunk) + 2),
-                              big_endian_data2cv_address(data(chunk) + 4),
-                              chunk[3uz] & 0x08u);
+                              stupid_data2accessory_address(data(dataset) + 6),
+                              big_endian_data2cv_address(data(dataset) + 8),
+                              dataset[7uz] & 0x08u);
                         }
                         break;
                     }
                     break;
                   case DB0::LAN_X_SET_LOCO_ENTRY: goto lan_x_set_loco_entry;
                   default:
-                    logf('C',
-                         sock,
-                         "LAN_X_UNKNOWN_COMMAND",
-                         chunk,
-                         "%02X",
-                         header);
+                    logf('C', sock, "LAN_X_UNKNOWN_COMMAND", dataset);
                     lanXUnknownCommand(sock);
                     break;
                 }
@@ -2023,44 +1989,40 @@ private:
               case XHeader::LAN_X_SET_LOCO_ENTRY_LEN_9: [[fallthrough]];
               case XHeader::LAN_X_SET_LOCO_ENTRY_LEN_10:
                 if (auto const strlen{
-                      chunk[0uz] -
+                      dataset[4uz] -
                       std::to_underlying(XHeader::LAN_X_SET_LOCO_ENTRY_LEN_1) +
                       sizeof(char)};
-                    size(chunk) == 7uz + strlen) {
-                  logf('C', sock, "LAN_X_SET_LOCO_ENTRY", chunk);
+                    size(dataset) == 11uz + strlen) {
+                  logf('C', sock, "LAN_X_SET_LOCO_ENTRY", dataset);
                   if constexpr (std::derived_from<Base, intf::Driving>)
                     lanXSetLocoEntry(
                       sock,
-                      big_endian_data2loco_address(data(chunk) + 2),
-                      {.index = chunk[4uz],
-                       .size = chunk[5uz],
-                       .name = {reinterpret_cast<char const*>(data(chunk) + 6),
-                                strlen}});
+                      big_endian_data2loco_address(data(dataset) + 6),
+                      {.index = dataset[8uz],
+                       .size = dataset[9uz],
+                       .name = {
+                         reinterpret_cast<char const*>(data(dataset) + 10),
+                         strlen}});
                 }
                 break;
 
               case XHeader::LAN_X_GET_FIRMWARE_VERSION:
-                switch (static_cast<DB0>(chunk[1uz])) {
+                switch (static_cast<DB0>(dataset[5uz])) {
                   case DB0::LAN_X_GET_FIRMWARE_VERSION:
-                    if (size(chunk) == 0x07uz - 4uz) {
-                      logf('C', sock, "LAN_X_GET_FIRMWARE_VERSION", chunk);
+                    if (size(dataset) == 0x07uz) {
+                      logf('C', sock, "LAN_X_GET_FIRMWARE_VERSION", dataset);
                       lanXGetFirmwareVersion(sock);
                     }
                     break;
                   default:
-                    logf('C',
-                         sock,
-                         "LAN_X_UNKNOWN_COMMAND",
-                         chunk,
-                         "%02X",
-                         header);
+                    logf('C', sock, "LAN_X_UNKNOWN_COMMAND", dataset);
                     lanXUnknownCommand(sock);
                     break;
                 }
                 break;
 
               default:
-                logf('C', sock, "LAN_X_UNKNOWN_COMMAND", chunk, "%02X", header);
+                logf('C', sock, "LAN_X_UNKNOWN_COMMAND", dataset);
                 lanXUnknownCommand(sock);
                 break;
             }
@@ -2068,77 +2030,80 @@ private:
           break;
 
         case Header::LAN_SET_BROADCASTFLAGS:
-          if (size(chunk) == 0x08uz - 4uz) {
-            logf('C', sock, "LAN_SET_BROADCASTFLAGS", chunk);
-            lanSetBroadcastFlags(sock,
-                                 static_cast<BroadcastFlags>(
-                                   little_endian_data2uint32(data(chunk))));
+          if (size(dataset) == 0x08uz) {
+            logf('C', sock, "LAN_SET_BROADCASTFLAGS", dataset);
+            lanSetBroadcastFlags(
+              sock,
+              static_cast<BroadcastFlags>(
+                little_endian_data2uint32(data(dataset) + 4)));
           }
           break;
 
         case Header::LAN_GET_BROADCASTFLAGS:
-          if (size(chunk) == 0x04uz - 4uz) {
-            logf('C', sock, "LAN_GET_BROADCASTFLAGS", chunk);
+          if (size(dataset) == 0x04uz) {
+            logf('C', sock, "LAN_GET_BROADCASTFLAGS", dataset);
             lanGetBroadcastFlags(sock);
           }
           break;
 
         case Header::LAN_GET_LOCOMODE:
-          if (size(chunk) == 0x06uz - 4uz) {
-            logf('C', sock, "LAN_GET_LOCOMODE", chunk);
+          if (size(dataset) == 0x06uz) {
+            logf('C', sock, "LAN_GET_LOCOMODE", dataset);
             if constexpr (std::derived_from<Base, intf::Driving>)
-              lanGetLocoMode(sock, big_endian_data2loco_address(data(chunk)));
+              lanGetLocoMode(sock,
+                             big_endian_data2loco_address(data(dataset) + 4));
           }
           break;
 
         case Header::LAN_SET_LOCOMODE:
-          if (size(chunk) == 0x07uz - 4uz) {
-            logf('C', sock, "LAN_SET_LOCOMODE", chunk);
+          if (size(dataset) == 0x07uz) {
+            logf('C', sock, "LAN_SET_LOCOMODE", dataset);
             if constexpr (std::derived_from<Base, intf::Driving>)
               lanSetLocoMode(sock,
-                             big_endian_data2loco_address(data(chunk)),
-                             static_cast<LocoInfo::Mode>(chunk[2uz]));
+                             big_endian_data2loco_address(data(dataset) + 4),
+                             static_cast<LocoInfo::Mode>(dataset[6uz]));
           }
           break;
 
         case Header::LAN_GET_TURNOUTMODE:
-          if (size(chunk) == 0x06uz - 4uz) {
-            logf('C', sock, "LAN_GET_TURNOUTMODE", chunk);
+          if (size(dataset) == 0x06uz) {
+            logf('C', sock, "LAN_GET_TURNOUTMODE", dataset);
             if constexpr (std::derived_from<Base, intf::Switching>)
-              lanGetTurnoutMode(sock,
-                                big_endian_data2accessory_address(data(chunk)));
+              lanGetTurnoutMode(
+                sock, big_endian_data2accessory_address(data(dataset) + 4));
           }
           break;
 
         case Header::LAN_SET_TURNOUTMODE:
-          if (size(chunk) == 0x07uz - 4uz) {
-            logf('C', sock, "LAN_SET_TURNOUTMODE", chunk);
+          if (size(dataset) == 0x07uz) {
+            logf('C', sock, "LAN_SET_TURNOUTMODE", dataset);
             if constexpr (std::derived_from<Base, intf::Switching>)
-              lanSetTurnoutMode(sock,
-                                big_endian_data2accessory_address(data(chunk)),
-                                static_cast<TurnoutInfo::Mode>(chunk[2uz]));
+              lanSetTurnoutMode(
+                sock,
+                big_endian_data2accessory_address(data(dataset) + 4),
+                static_cast<TurnoutInfo::Mode>(dataset[6uz]));
           }
           break;
 
         case Header::LAN_RMBUS_GETDATA:
-          if (size(chunk) == 0x05uz - 4uz) {
-            logf('C', sock, "LAN_RMBUS_GETDATA", chunk);
+          if (size(dataset) == 0x05uz) {
+            logf('C', sock, "LAN_RMBUS_GETDATA", dataset);
             if constexpr (std::derived_from<Base, intf::RBus>)
               lanRmBusGetData(sock);
           }
           break;
 
         case Header::LAN_RMBUS_PROGRAMMODULE:
-          if (size(chunk) == 0x05uz - 4uz) {
-            logf('C', sock, "LAN_RMBUS_PROGRAMMODULE", chunk);
+          if (size(dataset) == 0x05uz) {
+            logf('C', sock, "LAN_RMBUS_PROGRAMMODULE", dataset);
             if constexpr (std::derived_from<Base, intf::RBus>)
               lanRmBusProgramModule(sock);
           }
           break;
 
         case Header::LAN_SYSTEMSTATE_GETDATA:
-          if (size(chunk) == 0x04uz - 4uz) {
-            logf('C', sock, "LAN_SYSTEMSTATE_GETDATA", chunk);
+          if (size(dataset) == 0x04uz) {
+            logf('C', sock, "LAN_SYSTEMSTATE_GETDATA", dataset);
             lanSystemStateGetData(sock);
           }
           break;
@@ -2146,153 +2111,153 @@ private:
         case Header::LAN_RAILCOM_GETDATA:
           // Deprecated version of polling RailCom data of next loco
           // https://github.com/OpenRemise/Z21/issues/1
-          if (size(chunk) == 0x04uz - 4uz) {
-            logf('C', sock, "LAN_RAILCOM_GETDATA", chunk);
+          if (size(dataset) == 0x04uz) {
+            logf('C', sock, "LAN_RAILCOM_GETDATA", dataset);
             if constexpr (std::derived_from<Base, intf::RailCom>)
               lanRailComGetData(sock, 0u);
-          } else if (size(chunk) == 0x07uz - 4uz) {
-            logf('C', sock, "LAN_RAILCOM_GETDATA", chunk);
+          } else if (size(dataset) == 0x07uz) {
+            logf('C', sock, "LAN_RAILCOM_GETDATA", dataset);
             if constexpr (std::derived_from<Base, intf::RailCom>) {
-              auto const type{chunk[0uz]};
+              auto const type{dataset[4uz]};
               lanRailComGetData(
                 sock,
-                type ? little_endian_data2loco_address(data(chunk) + 1) : 0u);
+                type ? little_endian_data2loco_address(data(dataset) + 5) : 0u);
             }
           }
           break;
 
         case Header::LAN_LOCONET_FROM_LAN:
-          if (size(chunk) > 0x04uz - 4uz) {
-            logf('C', sock, "LAN_LOCONET_FROM_LAN", chunk);
+          if (size(dataset) > 0x04uz) {
+            logf('C', sock, "LAN_LOCONET_FROM_LAN", dataset);
             if constexpr (std::derived_from<Base, intf::LocoNet>)
               lanLocoNetFromLan(sock);
           }
           break;
 
         case Header::LAN_LOCONET_DISPATCH_ADDR:
-          if (size(chunk) == 0x06uz - 4uz) {
-            logf('C', sock, "LAN_LOCONET_DISPATCH_ADDR", chunk);
+          if (size(dataset) == 0x06uz) {
+            logf('C', sock, "LAN_LOCONET_DISPATCH_ADDR", dataset);
             if constexpr (std::derived_from<Base, intf::LocoNet>)
               lanLocoNetDispatchAddr(sock);
           }
           break;
 
         case Header::LAN_LOCONET_DETECTOR:
-          if (size(chunk) == 0x07uz - 4uz) {
-            logf('C', sock, "LAN_LOCONET_DETECTOR", chunk);
+          if (size(dataset) == 0x07uz) {
+            logf('C', sock, "LAN_LOCONET_DETECTOR", dataset);
             if constexpr (std::derived_from<Base, intf::LocoNet>)
               lanLocoNetDetector(sock);
           }
           break;
 
         case Header::LAN_CAN_DETECTOR:
-          if (size(chunk) == 0x07uz - 4uz) {
-            logf('C', sock, "LAN_CAN_DETECTOR", chunk);
+          if (size(dataset) == 0x07uz) {
+            logf('C', sock, "LAN_CAN_DETECTOR", dataset);
             if constexpr (std::derived_from<Base, intf::Can>)
               lanCanDetector(sock);
           }
           break;
 
         case Header::LAN_CAN_DEVICE_GET_DESCRIPTION:
-          if (size(chunk) == 0x06uz - 4uz) {
-            logf('C', sock, "LAN_CAN_DEVICE_GET_DESCRIPTION", chunk);
+          if (size(dataset) == 0x06uz) {
+            logf('C', sock, "LAN_CAN_DEVICE_GET_DESCRIPTION", dataset);
             if constexpr (std::derived_from<Base, intf::Can>)
               lanCanDeviceGetDescription(sock);
           }
           break;
 
         case Header::LAN_CAN_DEVICE_SET_DESCRIPTION:
-          if (size(chunk) == 0x16uz - 4uz) {
-            logf('C', sock, "LAN_CAN_DEVICE_SET_DESCRIPTION", chunk);
+          if (size(dataset) == 0x16uz) {
+            logf('C', sock, "LAN_CAN_DEVICE_SET_DESCRIPTION", dataset);
             if constexpr (std::derived_from<Base, intf::Can>)
               lanCanDeviceSetDescription(sock);
           }
           break;
 
         case Header::LAN_CAN_BOOSTER_SET_TRACKPOWER:
-          if (size(chunk) == 0x07uz - 4uz) {
-            logf('C', sock, "LAN_CAN_BOOSTER_SET_TRACKPOWER", chunk);
+          if (size(dataset) == 0x07uz) {
+            logf('C', sock, "LAN_CAN_BOOSTER_SET_TRACKPOWER", dataset);
             if constexpr (std::derived_from<Base, intf::Can>)
               lanCanBoosterSetTrackPower(sock);
           }
           break;
 
         case Header::LAN_FAST_CLOCK_CONTROL:
-          logf('C', sock, "LAN_FAST_CLOCK_CONTROL", chunk);
+          logf('C', sock, "LAN_FAST_CLOCK_CONTROL", dataset);
           lanFastClockControl(sock);
           break;
 
         case Header::LAN_FAST_CLOCK_SETTINGS_GET:
-          if (size(chunk) == 0x05uz - 4uz) {
-            logf('C', sock, "LAN_FAST_CLOCK_SETTINGS_GET", chunk);
+          if (size(dataset) == 0x05uz) {
+            logf('C', sock, "LAN_FAST_CLOCK_SETTINGS_GET", dataset);
             lanFastClockSettingsGet(sock);
           }
           break;
 
         case Header::LAN_FAST_CLOCK_SETTINGS_SET:
-          logf('C', sock, "LAN_FAST_CLOCK_SETTINGS_SET", chunk);
+          logf('C', sock, "LAN_FAST_CLOCK_SETTINGS_SET", dataset);
           lanFastClockSettingsSet(sock);
           break;
 
         case Header::LAN_BOOSTER_SET_POWER:
-          if (size(chunk) == 0x06uz - 4uz) {
-            logf('C', sock, "LAN_BOOSTER_SET_POWER", chunk);
+          if (size(dataset) == 0x06uz) {
+            logf('C', sock, "LAN_BOOSTER_SET_POWER", dataset);
             lanBoosterSetPower(sock);
           }
           break;
 
         case Header::LAN_BOOSTER_GET_DESCRIPTION:
-          if (size(chunk) == 0x04uz - 4uz) {
-            logf('C', sock, "LAN_BOOSTER_GET_DESCRIPTION", chunk);
+          if (size(dataset) == 0x04uz) {
+            logf('C', sock, "LAN_BOOSTER_GET_DESCRIPTION", dataset);
             lanBoosterGetDescription(sock);
           }
           break;
 
         case Header::LAN_BOOSTER_SET_DESCRIPTION:
-          if (size(chunk) == 0x24uz - 4uz) {
-            logf('C', sock, "LAN_BOOSTER_SET_DESCRIPTION", chunk);
+          if (size(dataset) == 0x24uz) {
+            logf('C', sock, "LAN_BOOSTER_SET_DESCRIPTION", dataset);
             lanBoosterSetDescription(sock);
           }
           break;
 
         case Header::LAN_BOOSTER_SYSTEMSTATE_GETDATA:
-          if (size(chunk) == 0x04uz - 4uz) {
-            logf('C', sock, "LAN_BOOSTER_SYSTEMSTATE_GETDATA", chunk);
+          if (size(dataset) == 0x04uz) {
+            logf('C', sock, "LAN_BOOSTER_SYSTEMSTATE_GETDATA", dataset);
             lanBoosterSystemStateGetData(sock);
           }
           break;
 
         case Header::LAN_DECODER_GET_DESCRIPTION:
-          if (size(chunk) == 0x04uz - 4uz) {
-            logf('C', sock, "LAN_DECODER_GET_DESCRIPTION", chunk);
+          if (size(dataset) == 0x04uz) {
+            logf('C', sock, "LAN_DECODER_GET_DESCRIPTION", dataset);
             lanDecoderGetDescription(sock);
           }
           break;
 
         case Header::LAN_DECODER_SET_DESCRIPTION:
-          if (size(chunk) == 0x24uz - 4uz) {
-            logf('C', sock, "LAN_DECODER_SET_DESCRIPTION", chunk);
+          if (size(dataset) == 0x24uz) {
+            logf('C', sock, "LAN_DECODER_SET_DESCRIPTION", dataset);
             lanDecoderSetDescription(sock);
           }
           break;
 
         case Header::LAN_DECODER_SYSTEMSTATE_GETDATA:
-          if (size(chunk) == 0x04uz - 4uz) {
-            logf('C', sock, "LAN_DECODER_SYSTEMSTATE_GETDATA", chunk);
+          if (size(dataset) == 0x04uz) {
+            logf('C', sock, "LAN_DECODER_SYSTEMSTATE_GETDATA", dataset);
             lanDecoderSystemStateGetData(sock);
           }
           break;
 
         case Header::LAN_ZLINK_GET_HWINFO:
-          if (size(chunk) == 0x05uz - 4uz) {
-            logf('C', sock, "LAN_ZLINK_GET_HWINFO", chunk);
+          if (size(dataset) == 0x05uz) {
+            logf('C', sock, "LAN_ZLINK_GET_HWINFO", dataset);
             if constexpr (std::derived_from<Base, intf::ZLink>)
               lanZLinkGetHwInfo(sock);
           }
           break;
 
         default:
-          logf('C', sock, "LAN_X_UNKNOWN_COMMAND", chunk, "%02X", header);
+          logf('C', sock, "LAN_X_UNKNOWN_COMMAND", dataset);
           lanXUnknownCommand(sock);
           break;
       }
@@ -2311,7 +2276,7 @@ private:
   void logf(char c,
             Socket const& sock,
             char const* str,
-            std::span<uint8_t const> chunk = {},
+            std::span<uint8_t const> dataset = {},
             auto&&... ts) requires(std::derived_from<Base, intf::Logging>)
   {
     static constexpr auto max_ip4_strlen{16uz};
@@ -2322,7 +2287,7 @@ private:
     static constexpr auto len_post_cmd{len_post_ip + 37uz + sizeof(' ')};
 
     // Single character identifying 'C'lient or 'S'erver message
-    std::array<char, 256uz> buffer{c, ' '};
+    static std::array<char, 1024uz> buffer{c, ' '};
 
     // IP
     sockaddr_in const* sin{reinterpret_cast<sockaddr_in const*>(&sock.addr)};
@@ -2339,7 +2304,7 @@ private:
     while (len < len_post_cmd) buffer[len++] = ' ';
 
     // Data
-    for (auto const byte : chunk)
+    for (auto const byte : dataset)
       len += static_cast<size_t>(
         snprintf(data(buffer) + len, size(buffer) - len, "%02X ", byte));
 
