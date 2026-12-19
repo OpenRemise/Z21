@@ -20,10 +20,10 @@
       "command": "act --artifact-server-path build -j x86_64-linux-gnu-gcc"
     },
     {
-      "label": "Run act x86_64-w64-mingw32-gcc",
+      "label": "Run act x86_64-w64-mingw32-gcc-xpack",
       "type": "shell",
       "isBackground": true,
-      "command": "act --artifact-server-path build -j x86_64-w64-mingw32-gcc"
+      "command": "act --artifact-server-path build -j x86_64-w64-mingw32-gcc-xpack"
     },
     {
       "label": "Run Z21Tests",

@@ -24,9 +24,9 @@
             }
         },
         {
-            "name": "Release x86_64-w64-mingw32-gcc",
+            "name": "Release x86_64-w64-mingw32-gcc-xpack",
             "generator": "Ninja",
-            "toolchainFile": "CMakeModules/cmake/toolchain-x86_64-w64-mingw32-gcc.cmake",
+            "toolchainFile": "CMakeModules/cmake/toolchain-x86_64-w64-mingw32-gcc-xpack.cmake",
             "binaryDir": "${sourceDir}/build",
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "Release"

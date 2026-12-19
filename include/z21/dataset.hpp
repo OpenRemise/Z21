@@ -23,14 +23,10 @@
 
 #include <cstdint>
 #include <ztl/inplace_vector.hpp>
-#include "header.hpp"
 
 namespace z21 {
 
 /// \todo document
-struct Dataset {
-  Header header{};
-  ztl::inplace_vector<uint8_t, Z21_MAX_DATASET_SIZE> chunk{};
-};
+using Dataset = ztl::inplace_vector<uint8_t, Z21_MAX_DATASET_SIZE>;
 
 } // namespace z21
