@@ -44,7 +44,7 @@ jobs:
           name: ${{ env.ARTIFACT_NAME }}
           path: ${{ env.ARTIFACT_PATH }}
 
-  x86_64-w64-mingw32-gcc:
+  x86_64-w64-mingw32-gcc-xpack:
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
@@ -52,10 +52,11 @@ jobs:
           fetch-depth: 0
       - name: Install prerequisites
         run: |
-          sudo apt update -y
-          sudo apt install -y gfortran-mingw-w64 libz-mingw-w64 libz-mingw-w64-dev mingw-w64 ninja-build
+          sudo apt install -y '^libxcb.*-dev' libegl-dev libglu1-mesa-dev libpulse-dev libx11-xcb-dev libxi-dev libxkbcommon-dev libxkbcommon-x11-dev libxrender-dev libz-mingw-w64 libz-mingw-w64-dev ninja-build
           sudo pip install aqtinstall --break-system-packages --ignore-installed
-      - run: cmake --preset "Release x86_64-w64-mingw32-gcc"
+          npm install --global xpm@latest
+          xpm install --global @xpack-dev-tools/mingw-w64-gcc@15.2.0-2.1
+      - run: cmake --preset "Release x86_64-w64-mingw32-gcc-xpack"
       - run: cmake --build build --parallel --target Z21Sim
       - name: Find archive file
         run: |
