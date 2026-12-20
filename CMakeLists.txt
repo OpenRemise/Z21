@@ -42,7 +42,7 @@ set(Z21_MAX_PAYLOAD_SIZE
     1472uz
     CACHE STRING "Maximum size of a payload in bytes")
 set(Z21_MAX_DATASET_SIZE
-    63uz
+    168uz
     CACHE STRING "Maximum size of a dataset in bytes")
 set(Z21_SERVER_DEQUE_SIZE
     31uz
@@ -88,7 +88,7 @@ else()
 endif()
 
 if(NOT TARGET ZTL::ZTL)
-  cpmaddpackage("gh:ZIMO-Elektronik/ZTL@0.25.3")
+  cpmaddpackage("gh:ZIMO-Elektronik/ZTL@0.26.0")
 endif()
 
 target_link_libraries(Z21 INTERFACE ZTL::ZTL)
