@@ -5,7 +5,7 @@
 #include <vector>
 #include <z21/z21.hpp>
 
-z21::Socket fd_ip2socket(int sock_fd, std::string ip);
+z21::Socket fd_ip2socket(int sock_fd, uint16_t port, std::string ip);
 
 std::vector<uint8_t>
 make_lan_set_broadcastflags_dataset(z21::BroadcastFlags flags);

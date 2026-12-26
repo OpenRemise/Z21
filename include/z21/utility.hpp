@@ -23,6 +23,7 @@
 
 #include <cstdint>
 #include <iterator>
+#include <span>
 
 namespace z21 {
 
@@ -75,6 +76,17 @@ constexpr uint16_t big_endian_data2loco_address(RandomIt first) {
   return static_cast<uint16_t>(big_endian_data2uint16(first) & 0x3FFFu);
 }
 
+/// Little endian data to loco address
+///
+/// \tparam RandomIt  std::random_access_iterator
+/// \param  first     Beginning of the source range
+/// \return Loco address
+template<std::random_access_iterator RandomIt>
+requires(sizeof(std::iter_value_t<RandomIt>) == 1uz)
+constexpr uint16_t little_endian_data2loco_address(RandomIt first) {
+  return static_cast<uint16_t>(little_endian_data2uint16(first) & 0x3FFFu);
+}
+
 /// Big endian data to CV address
 ///
 /// \tparam RandomIt  std::random_access_iterator
@@ -116,15 +128,68 @@ constexpr uint16_t stupid_data2accessory_address(RandomIt first) {
     0x07FFu);
 }
 
-/// Little endian data to loco address
+/// uint16_t to data
 ///
-/// \tparam RandomIt  std::random_access_iterator
-/// \param  first     Beginning of the source range
-/// \return Loco address
-template<std::random_access_iterator RandomIt>
-requires(sizeof(std::iter_value_t<RandomIt>) == 1uz)
-constexpr uint16_t little_endian_data2loco_address(RandomIt first) {
-  return static_cast<uint16_t>(little_endian_data2uint16(first) & 0x3FFFu);
+/// \tparam OutputIt  std::output_iterator
+/// \param  word      Word to convert
+/// \param  out       Beginning of the destination range
+/// \return Output iterator one past the last element copied
+template<std::output_iterator<uint8_t> OutputIt>
+constexpr auto uint16_2little_endian_data(uint16_t word, OutputIt out) {
+  *out++ = static_cast<uint8_t>(word >> 0u);
+  *out++ = static_cast<uint8_t>(word >> 8u);
+  return out;
+}
+
+/// uint32_t to data
+///
+/// \tparam OutputIt  std::output_iterator
+/// \param  word      Word to convert
+/// \param  out       Beginning of the destination range
+/// \return Output iterator one past the last element copied
+template<std::output_iterator<uint8_t> OutputIt>
+constexpr auto uint32_2little_endian_data(uint32_t word, OutputIt out) {
+  *out++ = static_cast<uint8_t>(word >> 0u);
+  *out++ = static_cast<uint8_t>(word >> 8u);
+  *out++ = static_cast<uint8_t>(word >> 16u);
+  *out++ = static_cast<uint8_t>(word >> 24u);
+  return out;
+}
+
+/// Decode port 34472 datasets
+///
+/// \param dataset  Dataset to decode
+constexpr void decode(std::span<uint8_t> dataset) {
+  auto const count{ssize(dataset)};
+  if (count < 8) return;
+  uint32_t const token{little_endian_data2uint16(begin(dataset) + 6uz)};
+  uint32_t const seed{((token << 16u) | token) ^ 0xC57A731Bu};
+  uint32_t previous{seed};
+  for (auto offset{8}; count - offset >= 4; offset += 4) {
+    uint32_t const cipher{little_endian_data2uint32(begin(dataset) + offset)};
+    uint32_t const value{cipher ^ previous};
+    uint32_t const decoded{((value << 13u) | (value >> 19u)) ^ seed};
+    uint32_2little_endian_data(decoded, begin(dataset) + offset);
+    previous = cipher;
+  }
+}
+
+/// Encode port 34472 replies
+///
+/// \param dataset  Dataset to encode
+constexpr void encode(std::span<uint8_t> dataset) {
+  auto const count{ssize(dataset)};
+  if (count < 8) return;
+  uint32_t const token{little_endian_data2uint16(begin(dataset) + 6uz)};
+  uint32_t const seed{((token << 16u) | token) ^ 0xC57A731Bu};
+  uint32_t previous{seed};
+  for (auto offset{8}; count - offset >= 4; offset += 4) {
+    uint32_t const value{little_endian_data2uint32(begin(dataset) + offset) ^
+                         seed};
+    uint32_t const cipher{((value >> 13u) | (value << 19u)) ^ previous};
+    uint32_2little_endian_data(cipher, begin(dataset) + offset);
+    previous = cipher;
+  }
 }
 
 } // namespace z21

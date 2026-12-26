@@ -39,7 +39,6 @@ RUN rm -rf build && \
     CC=gcc-14 CXX=g++-14 \
     cmake -G Ninja -B build -S . \
       -DCMAKE_BUILD_TYPE=Debug \
-      -DZ21_SIM_HIDE_CONFIDENTIAL_SETTINGS=ON \
       -DQT_VERSION=${QT_VERSION} && \
     cmake --build build --target Z21Sim
 

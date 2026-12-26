@@ -35,6 +35,6 @@ enum struct CentralState : uint8_t {
   All = EmergencyStop | TrackVoltageOff | ShortCircuit | ProgrammingModeActive,
 };
 
-ZTL_MAKE_ENUM_CLASS_FLAGS(CentralState)
+ZTL_MAKE_ENUM_STRUCT_FLAGS(CentralState)
 
 } // namespace z21

@@ -1,6 +1,3 @@
-option(Z21_SIM_HIDE_CONFIDENTIAL_SETTINGS
-       "Hide settings not available in the Z21 app or maintenance tool" ON)
-
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 23)
 set(QT_VERSION
@@ -31,12 +28,7 @@ if(APPLE)
                MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
 endif()
 
-target_compile_definitions(
-  Z21Sim
-  PRIVATE
-    Z21_SIM_VERSION="${PROJECT_VERSION}"
-    "$<$<BOOL:${Z21_SIM_HIDE_CONFIDENTIAL_SETTINGS}>:Z21_SIM_HIDE_CONFIDENTIAL_SETTINGS>"
-)
+target_compile_definitions(Z21Sim PRIVATE Z21_SIM_VERSION="${PROJECT_VERSION}")
 
 target_include_directories(Z21Sim PRIVATE ${COMMON_INC})
 
@@ -100,6 +92,7 @@ if(CMAKE_BUILD_TYPE STREQUAL Release)
       qtsvg
       CMAKE_OPTIONS
       -DQT_HOST_PATH=${CMAKE_BINARY_DIR}/qt6-host-build/${QT_VERSION}/gcc_64
+      -DCMAKE_FIND_PACKAGE_TARGETS_GLOBAL=ON
       -DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}
       -DCMAKE_BUILD_TYPE=Release
       -DINPUT_optimize_size=ON

@@ -12,7 +12,8 @@
 #include "turnout_list.hpp"
 #include "utility.hpp"
 
-using ServerBase = z21::server::Base<z21::server::intf::System,
+using ServerBase = z21::server::Base<z21::server::intf::Bootloader,
+                                     z21::server::intf::System,
                                      z21::server::intf::Dcc,
                                      z21::server::intf::Settings,
                                      z21::server::intf::Logging>;
@@ -34,11 +35,17 @@ private:
   void transmit(z21::Socket const& sock,
                 std::span<uint8_t const> datasets) final;
 
+  // Bootloader interface
+  [[nodiscard]] virtual std::array<uint8_t, 6uz> mac() const final;
+  [[nodiscard]] virtual z21::IpSettings ipSettings() const final;
+
   // System interface
   [[nodiscard]] bool trackPower(bool) final;
   [[nodiscard]] bool stop() final;
   [[nodiscard]] int32_t serialNumber() const final;
+  [[nodiscard]] virtual z21::HwInfo hwInfo() const final;
   void logoff(z21::Socket const&) final;
+  [[nodiscard]] virtual z21::XVersion xVersion() const final;
   [[nodiscard]] z21::SystemState& systemState() final;
 
   // Driving interface

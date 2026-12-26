@@ -22,6 +22,7 @@
 #pragma once
 
 #include <ztl/type_traits.hpp>
+#include "bootloader.hpp"
 #include "can.hpp"
 #include "dcc.hpp"
 #include "driving.hpp"
@@ -41,7 +42,8 @@ namespace z21::server::intf {
 /// \todo document
 template<typename T>
 concept Interface = ztl::contains_type_v<T,
-                                         std::tuple<intf::Can,
+                                         std::tuple<intf::Bootloader,
+                                                    intf::Can,
                                                     intf::Dcc,
                                                     intf::Driving,
                                                     intf::FastClock,

@@ -22,9 +22,10 @@
 #pragma once
 
 #include <cstdint>
-#include <span>
+#include "../../hw_info.hpp"
 #include "../../socket.hpp"
 #include "../../system_state.hpp"
+#include "../../x_version.hpp"
 
 namespace z21::server::intf {
 
@@ -85,7 +86,15 @@ struct System {
   [[nodiscard]] virtual int32_t serialNumber() const { return 0; }
 
   /// \todo
+  [[nodiscard]] virtual HwInfo hwInfo() const {
+    return {.hw_type = {HwType::Z21_NEW}, .fw_version = {FwVersion::_1_43}};
+  }
+
+  /// \todo
   virtual void logoff(Socket const&) {}
+
+  /// \todo
+  [[nodiscard]] virtual XVersion xVersion() const { return XVersion::_40; }
 
   /// \todo
   [[nodiscard]] virtual SystemState& systemState() { return _sys_state; }

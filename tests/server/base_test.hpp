@@ -12,12 +12,18 @@ protected:
   virtual ~BaseTest();
 
   void Receive(std::span<uint8_t const> payload);
+  void Receive(uint16_t port, std::span<uint8_t const> payload);
   void Receive(std::string ip, std::span<uint8_t const> payload);
   void Receive(int sock_fd, std::string ip, std::span<uint8_t const> payload);
+  void Receive(int sock_fd,
+               uint16_t port,
+               std::string ip,
+               std::span<uint8_t const> payload);
   void Execute();
 
   BaseMock _mock;
 
   int _sock_fd{1};
+  uint16_t _port{z21::scan_port};
   std::string _ip{"192.168.0.1"};
 };

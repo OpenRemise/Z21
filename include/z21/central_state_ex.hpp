@@ -39,6 +39,6 @@ enum struct CentralStateEx : uint8_t {
     ShortCircuitInternal | RevPol | RCN213 | NoDCCInput,
 };
 
-ZTL_MAKE_ENUM_CLASS_FLAGS(CentralStateEx)
+ZTL_MAKE_ENUM_STRUCT_FLAGS(CentralStateEx)
 
 } // namespace z21

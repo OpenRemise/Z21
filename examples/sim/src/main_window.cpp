@@ -1,7 +1,6 @@
 #include "main_window.hpp"
 #include <QApplication>
 #include <QGuiApplication>
-#include <QLabel>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QNetworkDatagram>
