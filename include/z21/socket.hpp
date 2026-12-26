@@ -21,6 +21,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include <cstring>
 #include "platform.hpp"
 
@@ -43,6 +44,33 @@ struct Socket {
   friend constexpr bool operator<(Socket const& lhs, Socket const& rhs) {
     return lhs.fd != rhs.fd ? lhs.fd < rhs.fd
                             : memcmp(&lhs, &rhs, sizeof(sockaddr_storage)) < 0;
+  }
+
+  uint16_t port() const {
+    switch (addr.ss_family) {
+      case AF_INET:
+        return ntohs(reinterpret_cast<sockaddr_in const*>(&addr)->sin_port);
+      case AF_INET6:
+        return ntohs(reinterpret_cast<sockaddr_in6 const*>(&addr)->sin6_port);
+      default: return 0;
+    }
+  }
+
+  uint16_t localPort() const {
+    sockaddr_storage local_addr{};
+    socklen_t local_len{sizeof(local_addr)};
+    if (getsockname(fd, reinterpret_cast<sockaddr*>(&local_addr), &local_len) !=
+        0)
+      return 0;
+    else switch (addr.ss_family) {
+        case AF_INET:
+          return ntohs(
+            reinterpret_cast<sockaddr_in const*>(&local_addr)->sin_port);
+        case AF_INET6:
+          return ntohs(
+            reinterpret_cast<sockaddr_in6 const*>(&local_addr)->sin6_port);
+        default: return 0;
+      }
   }
 
   int fd{};

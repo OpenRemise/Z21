@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.5.0
+- Add [Z21 Maintenance Tool](https://www.z21.eu/en/products/z21-maintenance-tool) support ([#6](https://github.com/OpenRemise/Z21/issues/6))
+
 ## 0.4.4
 - Bugfix `LAN_X_SET_LOCO_FUNCTION_GROUP` mask for groups 4-6 ([#3](https://github.com/OpenRemise/Z21/issues/3))
 

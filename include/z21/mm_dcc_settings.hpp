@@ -44,6 +44,12 @@ struct MmDccSettings {
   bool bit_verify_to_one{};
 
   ///
+  uint8_t short_circuit_b_bus{};
+
+  ///
+  uint8_t short_circuit_main_track{};
+
+  ///
   uint8_t programming_ack_current{};
 
   ///
@@ -52,20 +58,18 @@ struct MmDccSettings {
     DccOnly = 0x02u,
     MmOnly = 0x03u,
 
-    ///
-    /// \warning
-    /// This does not correspond to the official specification.
-    CV29AutomaticAddress = 0x20u,
+    // Broadcast DCC system capabilities on the main track according to RCN-211
+    DccCapabilitiesDisable = 0x20u,
 
     ///
-    RepeatHfx = 0x40u,
+    DccRepeatHfx = 0x40u,
 
     ///
     DccShort127 = 0x80u,
   } flags{};
 
   ///
-  uint16_t output_voltage{};
+  uint16_t main_track_voltage{};
 
   ///
   uint16_t programming_voltage{};

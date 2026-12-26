@@ -2,6 +2,7 @@
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QPushButton>
+#include <algorithm>
 #include <random>
 #include "config.hpp"
 
@@ -14,9 +15,7 @@ Settings::Settings(QWidget* parent) : QWidget{parent} {
     initCommonWidgets();
     auto groupbox{new QGroupBox{"Common"}};
     auto grid{new QGridLayout};
-#if !defined(Z21_SIM_HIDE_CONFIDENTIAL_SETTINGS)
     grid->setColumnMinimumWidth(1, 5 * 10);
-#endif
     int row{};
     grid->addWidget(new QLabel{"Activate RailCom"}, row, 0);
     grid->addWidget(_common.enable_railcom_checkbox, row++, 2);
@@ -25,17 +24,16 @@ Settings::Settings(QWidget* parent) : QWidget{parent} {
       _common.enable_bit_modify_on_long_address_checkbox, row++, 2);
     grid->addWidget(new QLabel{"Function of the Z21 button"}, row, 0);
     grid->addWidget(_common.key_stop_mode_combobox, row++, 2);
+    grid->addWidget(new QLabel{"Disable track signal on start"}, row, 0);
+    grid->addWidget(_common.key_stop_mode_checkbox, row++, 2);
     grid->addWidget(new QLabel{"Programming type"}, row, 0);
     grid->addWidget(_common.programming_type_combobox, row++, 2);
-#if !defined(Z21_SIM_HIDE_CONFIDENTIAL_SETTINGS)
     grid->addWidget(new QLabel{"Enable LocoNet current source"}, row, 0);
     grid->addWidget(_common.enable_loconet_current_source_checkbox, row++, 2);
     grid->addWidget(new QLabel{"LocoNet fast clock rate"}, row, 0);
-    grid->addWidget(_common.loconet_fast_clock_rate_label, row, 1);
-    grid->addWidget(_common.loconet_fast_clock_rate_slider, row++, 2);
+    grid->addWidget(_common.loconet_fast_clock_rate_combobox, row++, 2);
     grid->addWidget(new QLabel{"LocoNet mode"}, row, 0);
     grid->addWidget(_common.loconet_mode_combobox, row++, 2);
-#endif
     grid->addWidget(new QLabel{"Ext disable turnout timeout"}, row, 0);
     grid->addWidget(
       _common.ext_flags.disable_turnout_timeout_checkbox, row++, 2);
@@ -45,12 +43,17 @@ Settings::Settings(QWidget* parent) : QWidget{parent} {
     grid->addWidget(new QLabel{"Ext RCN-213 turnout addressing"}, row, 0);
     grid->addWidget(
       _common.ext_flags.accessory_start_group1_checkbox, row++, 2);
+    grid->addWidget(new QLabel{"Ext DCC sniffer to Ethernet"}, row, 0);
+    grid->addWidget(_common.ext_flags.dcc_sniffer_checkbox, row++, 2);
+    grid->addWidget(
+      new QLabel{"Ext DCC sniffer interprets 14 speed steps as 28"}, row, 0);
+    grid->addWidget(
+      _common.ext_flags.dcc_sniffer_speed_step28_checkbox, row++, 2);
     grid->addWidget(new QLabel{"Ext R-Bus as second X-Bus"}, row, 0);
     grid->addWidget(_common.ext_flags.rbus_as_xbus2_checkbox, row++, 2);
     grid->addWidget(new QLabel{"Ext invert accessory green/red"}, row, 0);
     grid->addWidget(
       _common.ext_flags.invert_accessory_red_green_checkbox, row++, 2);
-#if !defined(Z21_SIM_HIDE_CONFIDENTIAL_SETTINGS)
     grid->addWidget(new QLabel{"Purging time"}, row, 0);
     grid->addWidget(_common.purging_time_combobox, row++, 2);
     grid->addWidget(new QLabel{"Bus disable CAN emulates R-Bus"}, row, 0);
@@ -59,7 +62,6 @@ Settings::Settings(QWidget* parent) : QWidget{parent} {
     grid->addWidget(_common.bus_flags.disable_emulate_ln_checkbox, row++, 2);
     grid->addWidget(new QLabel{"Bus enable CAN emulates Lissy"}, row, 0);
     grid->addWidget(_common.bus_flags.enable_emulate_lissy_checkbox, row++, 2);
-#endif
     grid->addWidget(new QLabel{"Bus X-Bus uses fallback version"}, row, 0);
     grid->addWidget(
       _common.bus_flags.xbus_use_fallback_version_checkbox, row++, 2);
@@ -89,20 +91,27 @@ Settings::Settings(QWidget* parent) : QWidget{parent} {
     grid->addWidget(new QLabel{"Bit verify to"}, row, 0);
     grid->addWidget(_mm_dcc.bit_verify_to_one_label, row, 1);
     grid->addWidget(_mm_dcc.bit_verify_to_one_slider, row++, 2);
+    grid->addWidget(new QLabel{"Short circuit B-Bus"}, row, 0);
+    grid->addWidget(_mm_dcc.short_circuit_b_bus_label, row, 1);
+    grid->addWidget(_mm_dcc.short_circuit_b_bus_slider, row++, 2);
+    grid->addWidget(new QLabel{"Short circuit main track"}, row, 0);
+    grid->addWidget(_mm_dcc.short_circuit_main_track_label, row, 1);
+    grid->addWidget(_mm_dcc.short_circuit_main_track_slider, row++, 2);
     grid->addWidget(new QLabel{"Programming ACK current [mA]"}, row, 0);
     grid->addWidget(_mm_dcc.programming_ack_current_label, row, 1);
     grid->addWidget(_mm_dcc.programming_ack_current_slider, row++, 2);
     grid->addWidget(new QLabel{"Flags format"}, row, 0);
     grid->addWidget(_mm_dcc.flags.fmt_combobox, row++, 2);
-    grid->addWidget(new QLabel{"Flags refresh high functions"}, row, 0);
-    grid->addWidget(_mm_dcc.flags.repeat_hfx_checkbox, row++, 2);
-    grid->addWidget(new QLabel{"Flags short loco address"}, row, 0);
-    grid->addWidget(_mm_dcc.flags.short_combobox, row++, 2);
-#if !defined(Z21_SIM_HIDE_CONFIDENTIAL_SETTINGS)
-    grid->addWidget(new QLabel{"Output voltage [mV]"}, row, 0);
-    grid->addWidget(_mm_dcc.output_voltage_label, row, 1);
-    grid->addWidget(_mm_dcc.output_voltage_slider, row++, 2);
-#endif
+    grid->addWidget(
+      new QLabel{"Flags DCC disable RCN-211 capabilities"}, row, 0);
+    grid->addWidget(_mm_dcc.flags.dcc_capabilities_checkbox, row++, 2);
+    grid->addWidget(new QLabel{"Flags DCC refresh high functions"}, row, 0);
+    grid->addWidget(_mm_dcc.flags.dcc_repeat_hfx_checkbox, row++, 2);
+    grid->addWidget(new QLabel{"Flags DCC short loco address"}, row, 0);
+    grid->addWidget(_mm_dcc.flags.dcc_short_combobox, row++, 2);
+    grid->addWidget(new QLabel{"Main track voltage [mV]"}, row, 0);
+    grid->addWidget(_mm_dcc.main_track_voltage_label, row, 1);
+    grid->addWidget(_mm_dcc.main_track_voltage_slider, row++, 2);
     grid->addWidget(new QLabel{"Programming voltage [mV]"}, row, 0);
     grid->addWidget(_mm_dcc.programming_voltage_label, row, 1);
     grid->addWidget(_mm_dcc.programming_voltage_slider, row++, 2);
@@ -123,15 +132,14 @@ Settings::~Settings() {
     config.setValue(
       "settings_enable_bit_modify_on_long_address",
       _common.enable_bit_modify_on_long_address_checkbox->isChecked());
-    config.setValue("settings_key_stop_mode",
-                    _common.key_stop_mode_combobox->currentIndex());
+    config.setValue("settings_key_stop_mode", commonKeyStopModeFlags());
     config.setValue("settings_programming_type",
                     _common.programming_type_combobox->currentIndex());
     config.setValue(
       "settings_enable_loconet_current_source",
       _common.enable_loconet_current_source_checkbox->isChecked());
     config.setValue("settings_loconet_fast_clock_rate",
-                    _common.loconet_fast_clock_rate_slider->value());
+                    _common.loconet_fast_clock_rate_combobox->currentIndex());
     config.setValue("settings_loconet_mode",
                     _common.loconet_mode_combobox->currentIndex());
     config.setValue("settings_ext_flags", commonExtFlags());
@@ -149,74 +157,83 @@ Settings::~Settings() {
                     _mm_dcc.program_package_count_slider->value());
     config.setValue("settings_bit_verify_to_one",
                     _mm_dcc.bit_verify_to_one_slider->value());
+    config.setValue("settings_short_circuit_b_bus",
+                    _mm_dcc.short_circuit_b_bus_slider->value());
+    config.setValue("settings_short_circuit_main_track",
+                    _mm_dcc.short_circuit_main_track_slider->value());
     config.setValue("settings_programming_ack_current",
                     _mm_dcc.programming_ack_current_slider->value());
     config.setValue("settings_mm_dcc_flags", mmDccFlags());
-    config.setValue("settings_output_voltage",
-                    _mm_dcc.output_voltage_slider->value());
+    config.setValue("settings_main_track_voltage",
+                    _mm_dcc.main_track_voltage_slider->value());
     config.setValue("settings_programming_voltage",
                     _mm_dcc.programming_voltage_slider->value());
   }
 }
 
-//
+// Get common settings
 z21::CommonSettings Settings::commonSettings() {
   return {.enable_railcom = _common.enable_railcom_checkbox->isChecked(),
           .enable_bit_modify_on_long_address =
             _common.enable_bit_modify_on_long_address_checkbox->isChecked(),
-          .key_stop_mode = static_cast<z21::CommonSettings::KeyStopMode>(
-            _common.key_stop_mode_combobox->currentIndex()),
+          .key_stop_mode = commonKeyStopModeFlags(),
           .programming_type = static_cast<z21::CommonSettings::ProgrammingType>(
             _common.programming_type_combobox->currentIndex()),
           .enable_loconet_current_source =
             _common.enable_loconet_current_source_checkbox->isChecked(),
           .loconet_fast_clock_rate = static_cast<uint8_t>(
-            _common.loconet_fast_clock_rate_slider->value()),
-          .loconet_mode =
-            static_cast<uint8_t>(_common.loconet_mode_combobox->currentIndex()),
+            _common.loconet_fast_clock_rate_combobox->currentIndex()),
+          .loconet_mode = static_cast<z21::CommonSettings::LocoNetMode>(
+            _common.loconet_mode_combobox->currentIndex()),
           .ext_settings = commonExtFlags(),
-          .purging_time =
-            static_cast<uint8_t>(_common.purging_time_combobox->currentIndex()),
-          .bus_settings = 0u}; // \todo
+          .purging_time = static_cast<z21::CommonSettings::PurgingTime>(
+            _common.purging_time_combobox->currentIndex()),
+          .bus_flags = commonBusFlags()};
 }
 
-//
+// Set common settings
 void Settings::commonSettings(z21::CommonSettings const& common_settings) {
   _common.enable_railcom_checkbox->setChecked(common_settings.enable_railcom);
   _common.enable_bit_modify_on_long_address_checkbox->setChecked(
     common_settings.enable_bit_modify_on_long_address);
-  _common.key_stop_mode_combobox->setCurrentIndex(
-    common_settings.key_stop_mode);
+  commonKeyStopModeFlags(common_settings.key_stop_mode);
   _common.programming_type_combobox->setCurrentIndex(
     common_settings.programming_type);
   _common.enable_loconet_current_source_checkbox->setChecked(
     common_settings.enable_loconet_current_source);
-  _common.loconet_fast_clock_rate_slider->setValue(
+  _common.loconet_fast_clock_rate_combobox->setCurrentIndex(
     common_settings.loconet_fast_clock_rate);
-  commonExtFlags(common_settings.ext_settings);
   _common.loconet_mode_combobox->setCurrentIndex(common_settings.loconet_mode);
+  commonExtFlags(common_settings.ext_settings);
+  _common.purging_time_combobox->setCurrentIndex(common_settings.purging_time);
+  commonBusFlags(common_settings.bus_flags);
 }
 
-//
+// Get MM/DCC settings
 z21::MmDccSettings Settings::mmDccSettings() {
-  return {.startup_reset_package_count = static_cast<uint8_t>(
-            _mm_dcc.startup_reset_package_count_slider->value()),
-          .continue_reset_packet_count = static_cast<uint8_t>(
-            _mm_dcc.continue_reset_package_count_slider->value()),
-          .program_package_count =
-            static_cast<uint8_t>(_mm_dcc.program_package_count_slider->value()),
-          .bit_verify_to_one =
-            static_cast<bool>(_mm_dcc.bit_verify_to_one_slider->value()),
-          .programming_ack_current = static_cast<uint8_t>(
-            _mm_dcc.programming_ack_current_slider->value()),
-          .flags = mmDccFlags(),
-          .output_voltage =
-            static_cast<uint16_t>(_mm_dcc.output_voltage_slider->value()),
-          .programming_voltage =
-            static_cast<uint16_t>(_mm_dcc.programming_voltage_slider->value())};
+  return {
+    .startup_reset_package_count =
+      static_cast<uint8_t>(_mm_dcc.startup_reset_package_count_slider->value()),
+    .continue_reset_packet_count = static_cast<uint8_t>(
+      _mm_dcc.continue_reset_package_count_slider->value()),
+    .program_package_count =
+      static_cast<uint8_t>(_mm_dcc.program_package_count_slider->value()),
+    .bit_verify_to_one =
+      static_cast<bool>(_mm_dcc.bit_verify_to_one_slider->value()),
+    .short_circuit_b_bus =
+      static_cast<uint8_t>(_mm_dcc.short_circuit_b_bus_slider->value()),
+    .short_circuit_main_track =
+      static_cast<uint8_t>(_mm_dcc.short_circuit_main_track_slider->value()),
+    .programming_ack_current =
+      static_cast<uint8_t>(_mm_dcc.programming_ack_current_slider->value()),
+    .flags = mmDccFlags(),
+    .main_track_voltage =
+      static_cast<uint16_t>(_mm_dcc.main_track_voltage_slider->value()),
+    .programming_voltage =
+      static_cast<uint16_t>(_mm_dcc.programming_voltage_slider->value())};
 }
 
-//
+// Set MM/DCC settings
 void Settings::mmDccSettings(z21::MmDccSettings const& mm_dcc_settings) {
   _mm_dcc.startup_reset_package_count_slider->setValue(
     mm_dcc_settings.startup_reset_package_count);
@@ -225,13 +242,20 @@ void Settings::mmDccSettings(z21::MmDccSettings const& mm_dcc_settings) {
   _mm_dcc.program_package_count_slider->setValue(
     mm_dcc_settings.program_package_count);
   _mm_dcc.bit_verify_to_one_slider->setValue(mm_dcc_settings.bit_verify_to_one);
+  _mm_dcc.short_circuit_b_bus_slider->setValue(
+    mm_dcc_settings.short_circuit_b_bus);
+  _mm_dcc.short_circuit_main_track_slider->setValue(
+    mm_dcc_settings.short_circuit_main_track);
+  _mm_dcc.programming_ack_current_slider->setValue(
+    mm_dcc_settings.programming_ack_current);
   mmDccFlags(mm_dcc_settings.flags);
-  _mm_dcc.output_voltage_slider->setValue(mm_dcc_settings.output_voltage);
+  _mm_dcc.main_track_voltage_slider->setValue(
+    mm_dcc_settings.main_track_voltage);
   _mm_dcc.programming_voltage_slider->setValue(
     mm_dcc_settings.programming_voltage);
 }
 
-//
+// Initialize widgets for common settings
 void Settings::initCommonWidgets() {
   _common.enable_railcom_checkbox->setStatusTip("Activate RailCom");
 
@@ -241,6 +265,7 @@ void Settings::initCommonWidgets() {
   _common.key_stop_mode_combobox->addItem("Track power off");
   _common.key_stop_mode_combobox->addItem("EStop");
   _common.key_stop_mode_combobox->setStatusTip("Function of the Z21 button");
+  _common.key_stop_mode_checkbox->setStatusTip("Start with track power off");
 
   _common.programming_type_combobox->addItem("Nothing");
   _common.programming_type_combobox->addItem("Bit only");
@@ -251,13 +276,12 @@ void Settings::initCommonWidgets() {
 
   _common.enable_loconet_current_source_checkbox->setStatusTip("?");
 
-  _common.loconet_fast_clock_rate_slider->setMinimum(0);
-  _common.loconet_fast_clock_rate_slider->setMaximum(128);
-  _common.loconet_fast_clock_rate_slider->setStatusTip(
+  for (int rate{}; rate <= 255; ++rate)
+    _common.loconet_fast_clock_rate_combobox->addItem(
+      QString::number(rate) + (rate > 127 ? " (disabled)" : ""));
+  _common.loconet_fast_clock_rate_combobox->setStatusTip(
     "Specifies the rate for the model time (0=stop, 1=normal, 2=doubled, "
     "3=tripled, ...)");
-  _common.loconet_fast_clock_rate_label->setText(
-    QString::number(_common.loconet_fast_clock_rate_slider->value()));
 
   _common.loconet_mode_combobox->addItem("Off");
   _common.loconet_mode_combobox->addItem("Gateway only");
@@ -272,6 +296,11 @@ void Settings::initCommonWidgets() {
     "by output B on)");
   _common.ext_flags.accessory_start_group1_checkbox->setStatusTip(
     "Fixes a turnout-address incompatibility between different DCC systems");
+  _common.ext_flags.dcc_sniffer_checkbox->setStatusTip(
+    "Enable DCC sniffer with forwarding to Ethernet");
+  _common.ext_flags.dcc_sniffer_speed_step28_checkbox->setStatusTip(
+    "Read DCC signal using 28 instead of 14 DCC speed steps on snuffer BUS "
+    "input");
   _common.ext_flags.rbus_as_xbus2_checkbox->setStatusTip(
     "Use R-Bus as additional X-Bus interface for throttles and other XpressNet "
     "devices");
@@ -302,15 +331,7 @@ void Settings::initCommonWidgets() {
     "Only pass accessory commands on the bus and lan, but do not output them "
     "on the track");
 
-  //
-  connect(_common.loconet_fast_clock_rate_slider,
-          &QSlider::valueChanged,
-          [this](int value) {
-            _common.loconet_fast_clock_rate_label->setText(
-              value & 0b1000'0000 ? QString{"off"} : QString::number(value));
-          });
-
-  //
+  // Load values from config
   Config const config;
   if (auto const value{config.value("settings_enable_railcom")};
       value.isValid())
@@ -322,7 +343,8 @@ void Settings::initCommonWidgets() {
     _common.enable_bit_modify_on_long_address_checkbox->setChecked(
       value.toBool());
   if (auto const value{config.value("settings_key_stop_mode")}; value.isValid())
-    _common.key_stop_mode_combobox->setCurrentIndex(value.toInt());
+    commonKeyStopModeFlags(
+      static_cast<z21::CommonSettings::KeyStopModeFlags>(value.toUInt()));
   if (auto const value{config.value("settings_programming_type")};
       value.isValid())
     _common.programming_type_combobox->setCurrentIndex(value.toInt());
@@ -332,7 +354,8 @@ void Settings::initCommonWidgets() {
     _common.enable_loconet_current_source_checkbox->setChecked(value.toBool());
   if (auto const value{config.value("settings_loconet_fast_clock_rate")};
       value.isValid())
-    _common.loconet_fast_clock_rate_slider->setValue(value.toInt());
+    _common.loconet_fast_clock_rate_combobox->setCurrentIndex(
+      std::clamp(value.toInt(), 0, 255));
   if (auto const value{config.value("settings_loconet_mode")}; value.isValid())
     _common.loconet_mode_combobox->setCurrentIndex(value.toInt());
   else _common.loconet_mode_combobox->setCurrentIndex(3);
@@ -341,10 +364,10 @@ void Settings::initCommonWidgets() {
   if (auto const value{config.value("settings_purging_time")}; value.isValid())
     _common.purging_time_combobox->setCurrentIndex(value.toInt());
   if (auto const value{config.value("settings_bus_flags")}; value.isValid())
-    commonBusFlags(static_cast<uint8_t>(value.toUInt()));
+    commonBusFlags(static_cast<z21::CommonSettings::BusFlags>(value.toUInt()));
 }
 
-//
+// Initialize widgets for MM/DCC settings
 void Settings::initMmDccWidgets() {
   _mm_dcc.startup_reset_package_count_slider->setMinimum(25);
   _mm_dcc.startup_reset_package_count_slider->setMaximum(255);
@@ -376,6 +399,19 @@ void Settings::initMmDccWidgets() {
   _mm_dcc.bit_verify_to_one_label->setText(
     QString::number(_mm_dcc.bit_verify_to_one_slider->value()));
 
+  _mm_dcc.short_circuit_b_bus_slider->setMinimum(5);
+  _mm_dcc.short_circuit_b_bus_slider->setMaximum(255);
+  _mm_dcc.short_circuit_b_bus_slider->setStatusTip("Short circuit B-Bus");
+  _mm_dcc.short_circuit_b_bus_label->setText(
+    QString::number(_mm_dcc.short_circuit_b_bus_slider->value()));
+
+  _mm_dcc.short_circuit_main_track_slider->setMinimum(20);
+  _mm_dcc.short_circuit_main_track_slider->setMaximum(255);
+  _mm_dcc.short_circuit_main_track_slider->setStatusTip(
+    "Short circuit main track");
+  _mm_dcc.short_circuit_main_track_label->setText(
+    QString::number(_mm_dcc.short_circuit_main_track_slider->value()));
+
   _mm_dcc.programming_ack_current_slider->setMinimum(10);
   _mm_dcc.programming_ack_current_slider->setMaximum(250);
   _mm_dcc.programming_ack_current_slider->setStatusTip(
@@ -388,25 +424,28 @@ void Settings::initMmDccWidgets() {
   _mm_dcc.flags.fmt_combobox->addItem("MM only");
   _mm_dcc.flags.fmt_combobox->setStatusTip("Output format on the track");
 
-  _mm_dcc.flags.repeat_hfx_checkbox->setStatusTip(
+  _mm_dcc.flags.dcc_capabilities_checkbox->setStatusTip(
+    "Disable broadcasting DCC system capabilities on the main track according "
+    "to RCN-211");
+
+  _mm_dcc.flags.dcc_repeat_hfx_checkbox->setStatusTip(
     "Periodically refresh loco high functions (>F13)");
 
-  _mm_dcc.flags.short_combobox->addItem("1 to 99");
-  _mm_dcc.flags.short_combobox->addItem("1 to 127");
-  _mm_dcc.flags.short_combobox->setStatusTip(
+  _mm_dcc.flags.dcc_short_combobox->addItem("1 to 99");
+  _mm_dcc.flags.dcc_short_combobox->addItem("1 to 127");
+  _mm_dcc.flags.dcc_short_combobox->setStatusTip(
     "Configure the range for short DCC loco addresses");
 
-  _mm_dcc.output_voltage_slider->setMinimum(11000);
-  _mm_dcc.output_voltage_slider->setMaximum(23000);
-  _mm_dcc.output_voltage_label->setText(
-    QString::number(_mm_dcc.output_voltage_slider->value()));
+  _mm_dcc.main_track_voltage_slider->setMinimum(12000);
+  _mm_dcc.main_track_voltage_slider->setMaximum(24000);
+  _mm_dcc.main_track_voltage_label->setText(
+    QString::number(_mm_dcc.main_track_voltage_slider->value()));
 
-  _mm_dcc.programming_voltage_slider->setMinimum(11000);
-  _mm_dcc.programming_voltage_slider->setMaximum(23000);
+  _mm_dcc.programming_voltage_slider->setMinimum(12000);
+  _mm_dcc.programming_voltage_slider->setMaximum(24000);
   _mm_dcc.programming_voltage_label->setText(
     QString::number(_mm_dcc.programming_voltage_slider->value()));
 
-  //
   connect(_mm_dcc.startup_reset_package_count_slider,
           &QSlider::valueChanged,
           [this](int value) {
@@ -430,23 +469,35 @@ void Settings::initMmDccWidgets() {
           [this](int value) {
             _mm_dcc.bit_verify_to_one_label->setText(QString::number(value));
           });
+  connect(_mm_dcc.short_circuit_b_bus_slider,
+          &QSlider::valueChanged,
+          [this](int value) {
+            _mm_dcc.short_circuit_b_bus_label->setText(QString::number(value));
+          });
+  connect(_mm_dcc.short_circuit_main_track_slider,
+          &QSlider::valueChanged,
+          [this](int value) {
+            _mm_dcc.short_circuit_main_track_label->setText(
+              QString::number(value));
+          });
   connect(_mm_dcc.programming_ack_current_slider,
           &QSlider::valueChanged,
           [this](int value) {
             _mm_dcc.programming_ack_current_label->setText(
               QString::number(value));
           });
-  connect(
-    _mm_dcc.output_voltage_slider, &QSlider::valueChanged, [this](int value) {
-      _mm_dcc.output_voltage_label->setText(QString::number(value));
-    });
+  connect(_mm_dcc.main_track_voltage_slider,
+          &QSlider::valueChanged,
+          [this](int value) {
+            _mm_dcc.main_track_voltage_label->setText(QString::number(value));
+          });
   connect(_mm_dcc.programming_voltage_slider,
           &QSlider::valueChanged,
           [this](int value) {
             _mm_dcc.programming_voltage_label->setText(QString::number(value));
           });
 
-  //
+  // Load values from config
   Config const config;
   if (auto const value{config.value("settings_startup_reset_package_count")};
       value.isValid())
@@ -461,75 +512,108 @@ void Settings::initMmDccWidgets() {
       value.isValid())
     _mm_dcc.bit_verify_to_one_slider->setValue(value.toInt());
   else _mm_dcc.bit_verify_to_one_slider->setValue(1);
+  if (auto const value{config.value("settings_short_circuit_b_bus")};
+      value.isValid())
+    _mm_dcc.short_circuit_b_bus_slider->setValue(value.toInt());
+  if (auto const value{config.value("settings_short_circuit_main_track")};
+      value.isValid())
+    _mm_dcc.short_circuit_main_track_slider->setValue(value.toInt());
   if (auto const value{config.value("settings_programming_ack_current")};
       value.isValid())
     _mm_dcc.programming_ack_current_slider->setValue(value.toInt());
   else _mm_dcc.programming_ack_current_slider->setValue(50);
   if (auto const value{config.value("settings_mm_dcc_flags")}; value.isValid())
     mmDccFlags(static_cast<z21::MmDccSettings::Flags>(value.toUInt()));
-  if (auto const value{config.value("settings_output_voltage")};
+  if (auto const value{config.value("settings_main_track_voltage")};
       value.isValid())
-    _mm_dcc.output_voltage_slider->setValue(value.toInt());
+    _mm_dcc.main_track_voltage_slider->setValue(value.toInt());
   if (auto const value{config.value("settings_programming_voltage")};
       value.isValid())
     _mm_dcc.programming_voltage_slider->setValue(value.toInt());
 }
 
-//
+// Get common settings key stop mode flags
+z21::CommonSettings::KeyStopModeFlags Settings::commonKeyStopModeFlags() const {
+  uint8_t retval{};
+  retval |=
+    static_cast<uint8_t>(_common.key_stop_mode_combobox->currentIndex());
+  if (_common.key_stop_mode_checkbox->isChecked())
+    retval |= z21::CommonSettings::KeyStopModeFlags::EnableStopOnStart;
+  return static_cast<z21::CommonSettings::KeyStopModeFlags>(retval);
+}
+
+// Set common settings key stop mode flags
+void Settings::commonKeyStopModeFlags(
+  z21::CommonSettings::KeyStopModeFlags flags) {
+  _common.key_stop_mode_combobox->setCurrentIndex(
+    flags & z21::CommonSettings::KeyStopModeFlags::ToggleEmergencyStop);
+  _common.key_stop_mode_checkbox->setChecked(static_cast<bool>(
+    flags & z21::CommonSettings::KeyStopModeFlags::EnableStopOnStart));
+}
+
+// Get common settings ext flags
+z21::CommonSettings::ExtFlags Settings::commonExtFlags() const {
+  uint8_t retval{};
+  if (_common.ext_flags.disable_turnout_timeout_checkbox->isChecked())
+    retval |= z21::CommonSettings::ExtFlags::TurnoutTimeoutDisable;
+  if (_common.ext_flags.disable_turnout_auto_deact_checkbox->isChecked())
+    retval |= z21::CommonSettings::ExtFlags::TurnoutAutoDeactDisable;
+  if (_common.ext_flags.accessory_start_group1_checkbox->isChecked())
+    retval |= z21::CommonSettings::ExtFlags::AccessoryStartGroup1;
+  if (_common.ext_flags.dcc_sniffer_checkbox->isChecked())
+    retval |= z21::CommonSettings::ExtFlags::DccSnifferPassive;
+  if (_common.ext_flags.dcc_sniffer_speed_step28_checkbox->isChecked())
+    retval |= z21::CommonSettings::ExtFlags::DccSnifferSpeedStep28;
+  if (_common.ext_flags.rbus_as_xbus2_checkbox->isChecked())
+    retval |= z21::CommonSettings::ExtFlags::RBusAsXBus2;
+  if (_common.ext_flags.invert_accessory_red_green_checkbox->isChecked())
+    retval |= z21::CommonSettings::ExtFlags::AccessoryInvRedGreen;
+  return static_cast<z21::CommonSettings::ExtFlags>(retval);
+}
+
+// Set common settings ext flags
 void Settings::commonExtFlags(z21::CommonSettings::ExtFlags flags) {
-  //
   _common.ext_flags.disable_turnout_timeout_checkbox->setChecked(
     static_cast<bool>(flags &
                       z21::CommonSettings::ExtFlags::TurnoutTimeoutDisable));
-
-  //
   _common.ext_flags.disable_turnout_auto_deact_checkbox->setChecked(
     static_cast<bool>(flags &
                       z21::CommonSettings::ExtFlags::TurnoutAutoDeactDisable));
-
-  //
   _common.ext_flags.accessory_start_group1_checkbox->setChecked(
     static_cast<bool>(flags &
                       z21::CommonSettings::ExtFlags::AccessoryStartGroup1));
-
-  //
+  _common.ext_flags.dcc_sniffer_checkbox->setChecked(static_cast<bool>(
+    flags & z21::CommonSettings::ExtFlags::DccSnifferPassive));
+  _common.ext_flags.dcc_sniffer_speed_step28_checkbox->setChecked(
+    static_cast<bool>(flags &
+                      z21::CommonSettings::ExtFlags::DccSnifferSpeedStep28));
   _common.ext_flags.rbus_as_xbus2_checkbox->setChecked(
     static_cast<bool>(flags & z21::CommonSettings::ExtFlags::RBusAsXBus2));
-
-  //
   _common.ext_flags.invert_accessory_red_green_checkbox->setChecked(
     static_cast<bool>(flags &
                       z21::CommonSettings::ExtFlags::AccessoryInvRedGreen));
 }
 
-z21::CommonSettings::ExtFlags Settings::commonExtFlags() const {
+// Get common settings bus flags
+z21::CommonSettings::BusFlags Settings::commonBusFlags() const {
   uint8_t retval{};
-
-  //
-  if (_common.ext_flags.disable_turnout_timeout_checkbox->isChecked())
-    retval |= z21::CommonSettings::ExtFlags::TurnoutTimeoutDisable;
-
-  //
-  if (_common.ext_flags.disable_turnout_auto_deact_checkbox->isChecked())
-    retval |= z21::CommonSettings::ExtFlags::TurnoutAutoDeactDisable;
-
-  //
-  if (_common.ext_flags.accessory_start_group1_checkbox->isChecked())
-    retval |= z21::CommonSettings::ExtFlags::AccessoryStartGroup1;
-
-  //
-  if (_common.ext_flags.rbus_as_xbus2_checkbox->isChecked())
-    retval |= z21::CommonSettings::ExtFlags::RBusAsXBus2;
-
-  //
-  if (_common.ext_flags.invert_accessory_red_green_checkbox->isChecked())
-    retval |= z21::CommonSettings::ExtFlags::AccessoryInvRedGreen;
-
-  return static_cast<z21::CommonSettings::ExtFlags>(retval);
+  if (_common.bus_flags.disable_emulate_rm_checkbox->isChecked())
+    retval |= 0x01u;
+  if (_common.bus_flags.disable_emulate_ln_checkbox->isChecked())
+    retval |= 0x02u;
+  if (_common.bus_flags.enable_emulate_lissy_checkbox->isChecked())
+    retval |= 0x04u;
+  if (_common.bus_flags.xbus_use_fallback_version_checkbox->isChecked())
+    retval |= 0x10u;
+  if (_common.bus_flags.xbus_forwarding_rbus_checkbox->isChecked())
+    retval |= 0x20u;
+  if (_common.bus_flags.bus_only_accessories_checkbox->isChecked())
+    retval |= 0x80u;
+  return static_cast<z21::CommonSettings::BusFlags>(retval);
 }
 
-//
-void Settings::commonBusFlags(uint8_t flags) {
+// Set common settings bus flags
+void Settings::commonBusFlags(z21::CommonSettings::BusFlags flags) {
   _common.bus_flags.disable_emulate_rm_checkbox->setChecked(
     static_cast<bool>(flags & 0x01u));
   _common.bus_flags.disable_emulate_ln_checkbox->setChecked(
@@ -544,27 +628,24 @@ void Settings::commonBusFlags(uint8_t flags) {
     static_cast<bool>(flags & 0x80u));
 }
 
-//
-uint8_t Settings::commonBusFlags() const {
+// Get MM/DCC flags
+z21::MmDccSettings::Flags Settings::mmDccFlags() const {
   uint8_t retval{};
-  if (_common.bus_flags.disable_emulate_rm_checkbox->isChecked())
-    retval |= 0x01u;
-  if (_common.bus_flags.disable_emulate_ln_checkbox->isChecked())
-    retval |= 0x02u;
-  if (_common.bus_flags.enable_emulate_lissy_checkbox->isChecked())
-    retval |= 0x04u;
-  if (_common.bus_flags.xbus_use_fallback_version_checkbox->isChecked())
-    retval |= 0x10u;
-  if (_common.bus_flags.xbus_forwarding_rbus_checkbox->isChecked())
-    retval |= 0x20u;
-  if (_common.bus_flags.bus_only_accessories_checkbox->isChecked())
-    retval |= 0x80u;
-  return retval;
+  if (_mm_dcc.flags.fmt_combobox->currentIndex() == 1)
+    retval |= z21::MmDccSettings::Flags::DccOnly;
+  else if (_mm_dcc.flags.fmt_combobox->currentIndex() == 2)
+    retval |= z21::MmDccSettings::Flags::MmOnly;
+  if (_mm_dcc.flags.dcc_capabilities_checkbox->isChecked())
+    retval |= z21::MmDccSettings::Flags::DccCapabilitiesDisable;
+  if (_mm_dcc.flags.dcc_repeat_hfx_checkbox->isChecked())
+    retval |= z21::MmDccSettings::Flags::DccRepeatHfx;
+  if (_mm_dcc.flags.dcc_short_combobox->currentIndex() == 1)
+    retval |= z21::MmDccSettings::Flags::DccShort127;
+  return static_cast<z21::MmDccSettings::Flags>(retval);
 }
 
-//
+// Set MM/DCC flags
 void Settings::mmDccFlags(z21::MmDccSettings::Flags flags) {
-  //
   if (auto const fmt{flags & (z21::MmDccSettings::Flags::DccOnly |
                               z21::MmDccSettings::Flags::MmOnly)};
       fmt == z21::MmDccSettings::Flags::DccMmMixed)
@@ -573,33 +654,10 @@ void Settings::mmDccFlags(z21::MmDccSettings::Flags flags) {
     _mm_dcc.flags.fmt_combobox->setCurrentIndex(1);
   else if (fmt == z21::MmDccSettings::Flags::MmOnly)
     _mm_dcc.flags.fmt_combobox->setCurrentIndex(2);
-
-  //
-  _mm_dcc.flags.repeat_hfx_checkbox->setChecked(
-    static_cast<bool>(flags & z21::MmDccSettings::Flags::RepeatHfx));
-
-  //
-  _mm_dcc.flags.short_combobox->setCurrentIndex(
+  _mm_dcc.flags.dcc_capabilities_checkbox->setChecked(static_cast<bool>(
+    flags & z21::MmDccSettings::Flags::DccCapabilitiesDisable));
+  _mm_dcc.flags.dcc_repeat_hfx_checkbox->setChecked(
+    static_cast<bool>(flags & z21::MmDccSettings::Flags::DccRepeatHfx));
+  _mm_dcc.flags.dcc_short_combobox->setCurrentIndex(
     static_cast<bool>(flags & z21::MmDccSettings::Flags::DccShort127));
-}
-
-//
-z21::MmDccSettings::Flags Settings::mmDccFlags() const {
-  uint8_t retval{};
-
-  //
-  if (_mm_dcc.flags.fmt_combobox->currentIndex() == 1)
-    retval |= z21::MmDccSettings::Flags::DccOnly;
-  else if (_mm_dcc.flags.fmt_combobox->currentIndex() == 2)
-    retval |= z21::MmDccSettings::Flags::MmOnly;
-
-  //
-  if (_mm_dcc.flags.repeat_hfx_checkbox->isChecked())
-    retval |= z21::MmDccSettings::Flags::RepeatHfx;
-
-  //
-  if (_mm_dcc.flags.short_combobox->currentIndex() == 1)
-    retval |= z21::MmDccSettings::Flags::DccShort127;
-
-  return static_cast<z21::MmDccSettings::Flags>(retval);
 }

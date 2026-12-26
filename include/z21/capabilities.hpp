@@ -39,6 +39,6 @@ enum struct Capabilities : uint8_t {
   All = DCC | MM | Reserved | RailCom | LocoCmds | AccessoryCmds | DetectorCmds,
 };
 
-ZTL_MAKE_ENUM_CLASS_FLAGS(Capabilities)
+ZTL_MAKE_ENUM_STRUCT_FLAGS(Capabilities)
 
 } // namespace z21

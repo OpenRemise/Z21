@@ -2,8 +2,10 @@
 
 using namespace z21;
 
-Socket fd_ip2socket(int sock_fd, std::string ip) {
-  sockaddr_in dest_addr_ip4;
+Socket fd_ip2socket(int sock_fd, uint16_t port, std::string ip) {
+  sockaddr_in dest_addr_ip4{};
+  dest_addr_ip4.sin_family = AF_INET;
+  dest_addr_ip4.sin_port = htons(port);
   inet_pton(AF_INET, ip.c_str(), &(dest_addr_ip4.sin_addr));
   return {sock_fd,
           reinterpret_cast<sockaddr*>(&dest_addr_ip4),
