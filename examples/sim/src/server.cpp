@@ -1,7 +1,6 @@
 #include "server.hpp"
 #include <QDebug>
 #include <QGridLayout>
-#include <QLabel>
 #include <QPushButton>
 #include <QTimer>
 #include <chrono>
@@ -142,6 +141,29 @@ void Server::transmit(z21::Socket const& sock,
   if (!_connected) connected();
 }
 
+/// BL_READ_MAC
+std::array<uint8_t, 6uz> Server::mac() const {
+  auto const network_interface{active_network_entry().first};
+  auto const parts{network_interface.hardwareAddress().split(':')};
+  if (std::size(parts) != 6uz) return {};
+
+  std::array<uint8_t, 6uz> mac{};
+  for (auto i{0uz}; i < std::size(mac); ++i) {
+    bool ok{};
+    auto const value{parts.at(static_cast<qsizetype>(i)).toUInt(&ok, 16)};
+    if (!ok || value > 255u) return {};
+    mac[i] = static_cast<uint8_t>(value);
+  }
+  return mac;
+}
+
+/// BL_READ_IP_SETTINGS
+z21::IpSettings Server::ipSettings() const {
+  auto const entry{active_network_entry().second};
+  return {.address = ipv4_bytes(entry.ip()),
+          .netmask = ipv4_bytes(entry.netmask())};
+}
+
 // LAN_X_SET_TRACK_POWER_OFF | LAN_X_SET_TRACK_POWER_ON
 bool Server::trackPower(bool) { return true; }
 
@@ -156,9 +178,20 @@ int32_t Server::serialNumber() const {
            : rand();
 }
 
+// LAN_GET_HWINFO
+[[nodiscard]] z21::HwInfo Server::hwInfo() const {
+  return {.hw_type = {z21::HwType::Z21_NEW},
+          .fw_version = {z21::FwVersion::_1_43}};
+}
+
 // LAN_LOGOFF
 void Server::logoff(z21::Socket const&) {
   if (empty(this->clients())) disconnected();
+}
+
+// LAN_X_GET_VERSION
+[[nodiscard]] z21::XVersion Server::xVersion() const {
+  return z21::XVersion::_40;
 }
 
 // LAN_X_GET_STATUS | LAN_SYSTEMSTATE_GETDATA

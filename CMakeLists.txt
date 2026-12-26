@@ -9,7 +9,7 @@ endif()
 FetchContent_Declare(
   CMakeModules
   GIT_REPOSITORY "https://github.com/ZIMO-Elektronik/CMakeModules"
-  GIT_TAG v0.14.0
+  GIT_TAG v0.14.1
   SOURCE_DIR ${CMAKE_BINARY_DIR}/CMakeModules)
 FetchContent_MakeAvailable(CMakeModules)
 
@@ -19,16 +19,6 @@ project(
   VERSION ${VERSION_FROM_GIT}
   LANGUAGES C CXX)
 
-set(Z21_FIRMWARE_VERSION_MAJOR
-    0x01u
-    CACHE STRING "Firmware major version in BCD format")
-set(Z21_FIRMWARE_VERSION_MINOR
-    0x43u
-    CACHE STRING "Firmware minor version in BCD format")
-set(Z21_XBUS_PROTOCOL_VERSION
-    0x40u
-    CACHE STRING
-          "X-Bus protocol version (0x30 = V3.0, 0x36 = V3.6, 0x40 = V4.0, … )")
 set(Z21_XBUS_ENABLE_CHECKSUM
     OFF
     CACHE
@@ -65,9 +55,6 @@ target_compile_features(Z21 INTERFACE cxx_std_23)
 target_compile_definitions(
   Z21
   INTERFACE
-    Z21_FIRMWARE_VERSION_MAJOR=${Z21_FIRMWARE_VERSION_MAJOR}
-    Z21_FIRMWARE_VERSION_MINOR=${Z21_FIRMWARE_VERSION_MINOR}
-    Z21_XBUS_PROTOCOL_VERSION=${Z21_XBUS_PROTOCOL_VERSION}
     Z21_XBUS_ENABLE_CHECKSUM=$<BOOL:${Z21_XBUS_ENABLE_CHECKSUM}>
     Z21_COMMAND_STATION_ID=${Z21_COMMAND_STATION_ID}
     Z21_MAX_PAYLOAD_SIZE=${Z21_MAX_PAYLOAD_SIZE}
@@ -88,7 +75,7 @@ else()
 endif()
 
 if(NOT TARGET ZTL::ZTL)
-  cpmaddpackage("gh:ZIMO-Elektronik/ZTL@0.26.0")
+  cpmaddpackage("gh:ZIMO-Elektronik/ZTL@0.26.1")
 endif()
 
 target_link_libraries(Z21 INTERFACE ZTL::ZTL)

@@ -263,9 +263,13 @@ As mentioned before, the system interface **must** be inherited and implemented.
 [[nodiscard]] virtual bool stop() = 0;
 ```
 
-Optionally, the getter for the serial number can be overridden, where the default implementation returns `0`, as well as the callback for logout events, where the default is a noop.
+Optionally, the default getters for the serial number, hardware info and X-bus version can be overridden, as well as the callback for logout events.
 ```cpp
 [[nodiscard]] virtual int32_t serialNumber() const { return 0; }
+[[nodiscard]] virtual HwInfo hwInfo() const {
+  return {.hw_type = {HwType::Z21_NEW}, .fw_version = {FwVersion::_1_43}};
+}
+[[nodiscard]] virtual XVersion xVersion() const { return XVersion::_40; }
 virtual void logoff(Socket const&) {}
 ```
 

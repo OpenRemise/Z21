@@ -39,7 +39,7 @@ jobs:
         run: |
           echo "ARTIFACT_NAME=$(find build -type f -name "Z21Sim-*.zip" -printf "%f\n")" >> $GITHUB_ENV
           echo "ARTIFACT_PATH=$(find build -type f -name "Z21Sim-*.zip")" >> $GITHUB_ENV
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v5
         with:
           name: ${{ env.ARTIFACT_NAME }}
           path: ${{ env.ARTIFACT_PATH }}
@@ -52,6 +52,7 @@ jobs:
           fetch-depth: 0
       - name: Install prerequisites
         run: |
+          sudo apt update -y
           sudo apt install -y '^libxcb.*-dev' libegl-dev libglu1-mesa-dev libpulse-dev libx11-xcb-dev libxi-dev libxkbcommon-dev libxkbcommon-x11-dev libxrender-dev libz-mingw-w64 libz-mingw-w64-dev ninja-build
           sudo pip install aqtinstall --break-system-packages --ignore-installed
           npm install --global xpm@latest

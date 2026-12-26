@@ -23,6 +23,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <bit>
 #include <map>
 #include <span>
@@ -33,6 +34,7 @@
 #include "../exor.hpp"
 #include "../header.hpp"
 #include "../hw_type.hpp"
+#include "../ports.hpp"
 #include "../railcom_data.hpp"
 #include "../socket.hpp"
 #include "../system_state.hpp"
@@ -41,23 +43,6 @@
 #include "intf/interface.hpp"
 
 namespace z21::server {
-
-/// Workaround for Apple Clang
-#if defined(__apple_build_version__) || defined(__clang__)
-#  define Z21_REQUIRES(...)
-#  define Z21_REQUIRE_BODY(CONDITION, MESSAGE)                                 \
-    do {                                                                       \
-      if constexpr (!(CONDITION)) {                                            \
-        static_assert((CONDITION), MESSAGE);                                   \
-        return;                                                                \
-      }                                                                        \
-    } while (false)
-#else
-#  define Z21_REQUIRES(...) requires(__VA_ARGS__)
-#  define Z21_REQUIRE_BODY(CONDITION, MESSAGE)                                 \
-    do {                                                                       \
-    } while (false)
-#endif
 
 template<intf::Interface... Ts>
 requires ztl::contains_type_v<intf::System, std::tuple<Ts...>>
@@ -73,9 +58,8 @@ class Base : public Ts... {
 
 public:
   /// Ctor
-  explicit constexpr Base(SystemState initial_sys_state = {},
-                          HwType hw_type = HwType::Z21_NEW)
-    : intf::System{initial_sys_state}, _hw_type{hw_type} {}
+  explicit constexpr Base(SystemState initial_sys_state = {})
+    : intf::System{initial_sys_state} {}
 
   /// Dtor
   virtual constexpr ~Base() = default;
@@ -91,7 +75,8 @@ public:
 
       // Payload might be zero padded
       // (e.g. entering the "steering" mode of the app does trigger padding)
-      if (!len || len > Z21_MAX_DATASET_SIZE)
+      if (len < 4u || len > Z21_MAX_DATASET_SIZE ||
+          len > static_cast<size_t>(last - first))
         return logf('C', sock, "Length out of range");
 
       datasets.push_back({first, first + len});
@@ -102,7 +87,15 @@ public:
   /// \todo document
   void execute() {
     auto const sys_state{intf::System::_sys_state};
-    for (auto it{begin(_clients)}; it != end(_clients);) it = execute(it);
+    for (auto it{begin(_clients)}; it != end(_clients);)
+      if (auto const port{it->first.port()};
+          port == scan_port || port == main_port)
+        it = executeLan(it);
+      else if (port == bl_port) it = executeBootloader(it);
+      else {
+        it->second.datasets.clear();
+        ++it;
+      }
     if (sys_state != this->systemState()) broadcastSystemStateData();
   }
 
@@ -111,17 +104,15 @@ public:
 
   /// \todo document
   void broadcastTurnoutInfo(uint16_t accy_addr) // final
-    Z21_REQUIRES(std::derived_from<Base, intf::Driving>) {
-    Z21_REQUIRE_BODY((std::derived_from<Base, intf::Driving>),
-                     "broadcastTurnoutInfo requires Driving interface");
+    requires(std::derived_from<Base, intf::Driving>)
+  {
     lanXTurnoutInfo(accy_addr);
   }
 
   /// \todo document
   void broadcastExtAccessoryInfo(uint16_t accy_addr) // final
-    Z21_REQUIRES(std::derived_from<Base, intf::Driving>) {
-    Z21_REQUIRE_BODY((std::derived_from<Base, intf::Driving>),
-                     "broadcastExtAccessoryInfo requires Driving interface");
+    requires(std::derived_from<Base, intf::Driving>)
+  {
     lanXExtAccessoryInfo(accy_addr);
   }
 
@@ -149,10 +140,9 @@ public:
   void broadcastStopped() final { lanXBcStopped(); }
 
   /// \todo document
-  void broadcastLocoInfo(uint16_t loco_addr) // final
-    Z21_REQUIRES(std::derived_from<Base, intf::Driving>) {
-    Z21_REQUIRE_BODY((std::derived_from<Base, intf::Driving>),
-                     "broadcastLocoInfo requires Driving interface");
+  void broadcastLocoInfo(uint16_t loco_addr)
+    requires(std::derived_from<Base, intf::Driving>)
+  {
     lanXLocoInfo(loco_addr);
   }
 
@@ -161,9 +151,8 @@ public:
   /// \warning
   /// ᴡʟᴀɴMAUS devices require a 100ms pause between each entry.
   void broadcastLocoEntry(uint16_t loco_addr) // final
-    Z21_REQUIRES(std::derived_from<Base, intf::Driving>) {
-    Z21_REQUIRE_BODY((std::derived_from<Base, intf::Driving>),
-                     "broadcastLocoEntry requires Driving interface");
+    requires(std::derived_from<Base, intf::Driving>)
+  {
     lanXLocoEntry(loco_addr);
   }
 
@@ -172,17 +161,15 @@ public:
 
   /// \todo document
   void broadcastRailComData(uint16_t loco_addr) // final
-    Z21_REQUIRES(std::derived_from<Base, intf::RailCom>) {
-    Z21_REQUIRE_BODY((std::derived_from<Base, intf::RailCom>),
-                     "broadcastRailComData requires RailCom interface");
+    requires(std::derived_from<Base, intf::RailCom>)
+  {
     lanRailComDataChanged(loco_addr);
   }
 
   /// \todo document
   void cvNackShortCircuit() // final
-    Z21_REQUIRES(std::derived_from<Base, intf::Programming>) {
-    Z21_REQUIRE_BODY((std::derived_from<Base, intf::Programming>),
-                     "cvNackShortCircuit requires Programming interface");
+    requires(std::derived_from<Base, intf::Programming>)
+  {
     if (empty(_cv_request_deque)) return;
     lanXCvNackSc(*_cv_request_deque.front());
     _cv_request_deque.pop_front();
@@ -190,9 +177,8 @@ public:
 
   /// \todo document
   void cvNack() // final
-    Z21_REQUIRES(std::derived_from<Base, intf::Programming>) {
-    Z21_REQUIRE_BODY((std::derived_from<Base, intf::Programming>),
-                     "cvNack requires Programming interface");
+    requires(std::derived_from<Base, intf::Programming>)
+  {
     if (empty(_cv_request_deque)) return;
     lanXCvNack(*_cv_request_deque.front());
     _cv_request_deque.pop_front();
@@ -200,9 +186,8 @@ public:
 
   /// \todo document
   void cvAck(uint16_t cv_addr, uint8_t byte) // final
-    Z21_REQUIRES(std::derived_from<Base, intf::Programming>) {
-    Z21_REQUIRE_BODY((std::derived_from<Base, intf::Programming>),
-                     "cvAck requires Programming interface");
+    requires(std::derived_from<Base, intf::Programming>)
+  {
     if (empty(_cv_request_deque)) return;
     lanXCvResult(*_cv_request_deque.front(), cv_addr, byte);
     _cv_request_deque.pop_front();
@@ -706,7 +691,6 @@ private:
   /// \todo document
   void replyToLanGetSerialNumber(Socket const& sock) {
     auto const sn{this->serialNumber()};
-    if (!sn) return;
     std::array<uint8_t, 0x08uz> const reply{
       0x08u,                                                      // Length
       0x00u,                                                      //
@@ -739,7 +723,7 @@ private:
       common_settings.loconet_mode,                                 //
       common_settings.ext_settings,                                 //
       common_settings.purging_time,                                 //
-      common_settings.bus_settings};                                //
+      common_settings.bus_flags};                                   //
     this->transmit(sock, reply);
     logf('S', sock, "Reply_to_LAN_GET_COMMON_SETTINGS", reply);
   }
@@ -758,16 +742,16 @@ private:
       mm_dcc_settings.continue_reset_packet_count,                     //
       mm_dcc_settings.program_package_count,                           //
       mm_dcc_settings.bit_verify_to_one,                               //
-      0x00u,                                                           //
-      0x00u,                                                           //
+      mm_dcc_settings.short_circuit_b_bus,                             //
+      mm_dcc_settings.short_circuit_main_track,                        //
       0x00u,                                                           //
       0x00u,                                                           //
       0x00u,                                                           //
       0x00u,                                                           //
       mm_dcc_settings.programming_ack_current,                         //
       mm_dcc_settings.flags,                                           //
-      static_cast<uint8_t>(mm_dcc_settings.output_voltage >> 0u),      //
-      static_cast<uint8_t>(mm_dcc_settings.output_voltage >> 8u),      //
+      static_cast<uint8_t>(mm_dcc_settings.main_track_voltage >> 0u),  //
+      static_cast<uint8_t>(mm_dcc_settings.main_track_voltage >> 8u),  //
       static_cast<uint8_t>(mm_dcc_settings.programming_voltage >> 0u), //
       static_cast<uint8_t>(mm_dcc_settings.programming_voltage >> 8u)}; //
     this->transmit(sock, reply);
@@ -788,19 +772,22 @@ private:
 
   /// \todo document
   void replyToLanGetHwInfo(Socket const& sock) {
+    auto const hw_info{this->hwInfo()};
+    auto const hw_type{std::to_underlying(hw_info.hw_type)};
+    auto const fw_version{std::to_underlying(hw_info.fw_version)};
     std::array<uint8_t, 0x0Cuz> const reply{
-      0x0Cu,                                                     // Length
-      0x00u,                                                     //
-      std::to_underlying(Header::Reply_to_LAN_GET_HWINFO),       // Header
-      0x00u,                                                     //
-      static_cast<uint8_t>(std::to_underlying(_hw_type) >> 0u),  // HW type
-      static_cast<uint8_t>(std::to_underlying(_hw_type) >> 8u),  //
-      static_cast<uint8_t>(std::to_underlying(_hw_type) >> 16u), //
-      static_cast<uint8_t>(std::to_underlying(_hw_type) >> 24u), //
-      Z21_FIRMWARE_VERSION_MINOR,                                // FW version
-      Z21_FIRMWARE_VERSION_MAJOR,                                //
-      0x00u,                                                     //
-      0x00u};                                                    //
+      0x0Cu,                                               // Length
+      0x00u,                                               //
+      std::to_underlying(Header::Reply_to_LAN_GET_HWINFO), // Header
+      0x00u,                                               //
+      static_cast<uint8_t>(hw_type >> 0u),                 // HW type
+      static_cast<uint8_t>(hw_type >> 8u),                 //
+      static_cast<uint8_t>(hw_type >> 16u),                //
+      static_cast<uint8_t>(hw_type >> 24u),                //
+      static_cast<uint8_t>(fw_version >> 0u),              // FW version
+      static_cast<uint8_t>(fw_version >> 8u),              //
+      static_cast<uint8_t>(fw_version >> 16u),             //
+      static_cast<uint8_t>(fw_version >> 24u)};            //
     this->transmit(sock, reply);
     logf('S', sock, "Reply_to_LAN_GET_HWINFO", reply);
   }
@@ -1066,6 +1053,7 @@ private:
 
   /// \todo document
   void replyToLanXGetVersion(Socket const& sock) {
+    auto const x_version{this->xVersion()};
     std::array<uint8_t, 0x09uz> reply{
       0x09u,                                                   // Length
       0x00u,                                                   //
@@ -1073,9 +1061,9 @@ private:
       0x00u,                                                   //
       std::to_underlying(XHeader::Reply_to_LAN_X_GET_VERSION), // X-Header
       std::to_underlying(DB0::Reply_to_LAN_X_GET_VERSION),     // DB0
-      Z21_XBUS_PROTOCOL_VERSION, // X-Bus protocol version
-      Z21_COMMAND_STATION_ID,    // Command station ID
-      0x00u};                    // XOR
+      std::to_underlying(x_version), // X-Bus protocol version
+      Z21_COMMAND_STATION_ID,        // Command station ID
+      0x00u};                        // XOR
     reply.back() = exor({cbegin(reply) + 4, cend(reply) - 1});
     this->transmit(sock, reply);
     logf('S', sock, "Reply_to_LAN_X_GET_VERSION", reply);
@@ -1230,6 +1218,7 @@ private:
 
   /// \todo document
   void replyToLanXGetFirmwareVersion(Socket const& sock) {
+    auto const fw_version{std::to_underlying(this->hwInfo().fw_version)};
     std::array<uint8_t, 0x09uz> reply{
       0x09uz,                                                          // Length
       0x00u,                                                           //
@@ -1238,9 +1227,9 @@ private:
       std::to_underlying(
         XHeader::Reply_to_LAN_X_GET_FIRMWARE_VERSION),              // X-Header
       std::to_underlying(DB0::Reply_to_LAN_X_GET_FIRMWARE_VERSION), // DB0
-      Z21_FIRMWARE_VERSION_MAJOR, // FW version
-      Z21_FIRMWARE_VERSION_MINOR, //
-      0x00u};                     // XOR
+      static_cast<uint8_t>(fw_version >> 8u), // FW version
+      static_cast<uint8_t>(fw_version >> 0u), //
+      0x00u};                                 // XOR
     reply.back() = exor({cbegin(reply), size(reply) - 1uz});
     this->transmit(sock, reply);
     logf('S', sock, "Reply_to_LAN_X_GET_FIRMWARE_VERSION", reply);
@@ -1473,9 +1462,180 @@ private:
     /// \todo
   }
 
-private:
   /// \todo document
-  Clients::iterator execute(Clients::iterator it) {
+  void blGetInfo(Socket const& sock, std::span<uint8_t const> request)
+    requires(std::derived_from<Base, intf::Bootloader>)
+  {
+    replyToBlGetInfo(sock, request);
+  }
+
+  /// \todo document
+  void blDiscovery(Socket const& sock, std::span<uint8_t const> request)
+    requires(std::derived_from<Base, intf::Bootloader>)
+  {
+    replyToBlDiscovery(sock, request);
+  }
+
+  /// \todo document
+  void blReadMac(Socket const& sock, std::span<uint8_t const> request)
+    requires(std::derived_from<Base, intf::Bootloader>)
+  {
+    replyToBlReadMac(sock, request);
+  }
+
+  /// \todo document
+  void blReadIpSettings(Socket const& sock, std::span<uint8_t const> request)
+    requires(std::derived_from<Base, intf::Bootloader>)
+  {
+    replyToBlReadIpSettings(sock, request);
+  }
+
+  /// \todo document
+  void blReadControlBlock(Socket const& sock, std::span<uint8_t const> request)
+    requires(std::derived_from<Base, intf::Bootloader>)
+  {
+    replyToBlReadControlBlock(sock, request);
+  }
+
+  /// \todo document
+  void blReadDescription(Socket const& sock, std::span<uint8_t const> request)
+    requires(std::derived_from<Base, intf::Bootloader>)
+  {
+    replyToBlReadDescription(sock, request);
+  }
+
+  /// \todo document
+  void replyToBlGetInfo(Socket const& sock, std::span<uint8_t const> request)
+    requires(std::derived_from<Base, intf::Bootloader>)
+  {
+    std::array<uint8_t, 112uz> reply{};
+    reply[0uz] = static_cast<uint8_t>(size(reply));
+    reply[1uz] = 0x80u;
+    std::copy_n(begin(request) + 2, 2uz, begin(reply) + 2);
+    std::copy_n(begin(request) + 6, 2uz, begin(reply) + 6);
+    fillBlInfo(std::span{reply}.subspan<8uz, 104uz>());
+    encode(reply);
+    this->transmit(sock, reply);
+    logf('S', sock, "Reply_to_BL_GET_INFO", reply);
+  }
+
+  /// \todo document
+  void replyToBlDiscovery(Socket const& sock, std::span<uint8_t const> request)
+    requires(std::derived_from<Base, intf::Bootloader>)
+  {
+    std::array<uint8_t, 168uz> reply{};
+    reply[0uz] = static_cast<uint8_t>(size(reply));
+    reply[1uz] = 0x80u;
+    std::copy_n(begin(request) + 2, 2uz, begin(reply) + 2);
+    std::copy_n(begin(request) + 6, 2uz, begin(reply) + 6);
+    uint32_2little_endian_data(5u, begin(reply) + 0x3C);
+    fillBlInfo(std::span{reply}.subspan<0x40uz, 104uz>());
+    encode(reply);
+    this->transmit(sock, reply);
+    logf('S', sock, "Reply_to_BL_DISCOVERY", reply);
+  }
+
+  /// \todo document
+  void replyToBlReadMac(Socket const& sock, std::span<uint8_t const> request)
+    requires(std::derived_from<Base, intf::Bootloader>)
+  {
+    std::array<uint8_t, 22uz> reply{};
+    reply[0uz] = static_cast<uint8_t>(size(reply));
+    reply[1uz] = 0x80u;
+    std::copy_n(begin(request) + 2, 2uz, begin(reply) + 2);
+    std::copy_n(begin(request) + 6, 2uz, begin(reply) + 6);
+    uint32_2little_endian_data(0x40u, begin(reply) + 8);
+    uint32_2little_endian_data(6u, begin(reply) + 12);
+    std::ranges::copy(this->mac(), begin(reply) + 0x10);
+    encode(reply);
+    this->transmit(sock, reply);
+    logf('S', sock, "Reply_to_BL_READ_MAC", reply);
+  }
+
+  /// \todo document
+  void replyToBlReadIpSettings(Socket const& sock,
+                               std::span<uint8_t const> request)
+    requires(std::derived_from<Base, intf::Bootloader>)
+  {
+    std::array<uint8_t, 28uz> reply{};
+    reply[0uz] = static_cast<uint8_t>(size(reply));
+    reply[1uz] = 0x80u;
+    std::copy_n(begin(request) + 2, 2uz, begin(reply) + 2);
+    std::copy_n(begin(request) + 6, 2uz, begin(reply) + 6);
+    uint32_2little_endian_data(0x47u, begin(reply) + 8);
+    uint32_2little_endian_data(12u, begin(reply) + 12);
+    auto const settings{this->ipSettings()};
+    std::ranges::copy(settings.address, begin(reply) + 0x10);
+    std::ranges::copy(settings.netmask, begin(reply) + 0x14);
+    std::ranges::copy(settings.gateway, begin(reply) + 0x18);
+    encode(reply);
+    this->transmit(sock, reply);
+    logf('S', sock, "Reply_to_BL_READ_IP_SETTINGS", reply);
+  }
+
+  /// \todo document
+  void replyToBlReadControlBlock(Socket const& sock,
+                                 std::span<uint8_t const> request)
+    requires(std::derived_from<Base, intf::Bootloader>)
+  {
+    std::array<uint8_t, 79uz> reply{};
+    reply[0uz] = static_cast<uint8_t>(size(reply));
+    reply[1uz] = 0x80u;
+    std::copy_n(begin(request) + 2, 2uz, begin(reply) + 2);
+    std::copy_n(begin(request) + 6, 2uz, begin(reply) + 6);
+    uint32_2little_endian_data(63u, begin(reply) + 12);
+    auto const control_block{this->controlBlock()};
+    std::ranges::copy(control_block.product, begin(reply) + 0x10);
+    auto const sn{this->serialNumber()};
+    uint32_2little_endian_data(static_cast<uint32_t>(sn), begin(reply) + 0x20);
+    uint16_2little_endian_data(control_block.production_day,
+                               begin(reply) + 0x24);
+    uint16_2little_endian_data(control_block.production_month,
+                               begin(reply) + 0x26);
+    uint16_2little_endian_data(control_block.production_year,
+                               begin(reply) + 0x28);
+    uint16_2little_endian_data(control_block.reserved1, begin(reply) + 0x2A);
+    uint32_2little_endian_data(control_block.hardware_id, begin(reply) + 0x2C);
+    uint32_2little_endian_data(control_block.hardware_version,
+                               begin(reply) + 0x30);
+    uint32_2little_endian_data(control_block.producer_id, begin(reply) + 0x34);
+    uint32_2little_endian_data(control_block.tester_id, begin(reply) + 0x38);
+    uint16_2little_endian_data(control_block.service_day, begin(reply) + 0x3C);
+    uint16_2little_endian_data(control_block.service_month,
+                               begin(reply) + 0x3E);
+    uint16_2little_endian_data(control_block.service_year, begin(reply) + 0x40);
+    uint16_2little_endian_data(control_block.service_count,
+                               begin(reply) + 0x42);
+    uint32_2little_endian_data(control_block.service_tag, begin(reply) + 0x44);
+    std::ranges::copy(control_block.reserved2, begin(reply) + 0x48);
+    encode(reply);
+    this->transmit(sock, reply);
+    logf('S', sock, "Reply_to_BL_READ_CONTROL_BLOCK", reply);
+  }
+
+  /// \todo document
+  void replyToBlReadDescription(Socket const& sock,
+                                std::span<uint8_t const> request)
+    requires(std::derived_from<Base, intf::Bootloader>)
+  {
+    std::array<uint8_t, 48uz> reply{};
+    reply[0uz] = static_cast<uint8_t>(size(reply));
+    reply[1uz] = 0x80u;
+    std::copy_n(begin(request) + 2, 2uz, begin(reply) + 2);
+    std::copy_n(begin(request) + 6, 2uz, begin(reply) + 6);
+    reply[4uz] = 0x0Fu;
+    reply[5uz] = 0x10u;
+    uint32_2little_endian_data(0x54u, begin(reply) + 8);
+    uint32_2little_endian_data(32u, begin(reply) + 12);
+    std::fill_n(begin(reply) + 16, 32uz, 0xFFu);
+    encode(reply);
+    this->transmit(sock, reply);
+    logf('S', sock, "Reply_to_BL_READ_DESCRIPTION", reply);
+  }
+
+private:
+  /// \todo document 21105 21106
+  Clients::iterator executeLan(Clients::iterator it) {
     auto& [sock, client]{*it};
 
     while (!empty(client.datasets)) {
@@ -1507,17 +1667,20 @@ private:
                   .enable_bit_modify_on_long_address =
                     static_cast<bool>(dataset[5uz]),
                   .key_stop_mode =
-                    static_cast<CommonSettings::KeyStopMode>(dataset[6uz]),
+                    static_cast<CommonSettings::KeyStopModeFlags>(dataset[6uz]),
                   .programming_type =
                     static_cast<CommonSettings::ProgrammingType>(dataset[7uz]),
                   .enable_loconet_current_source =
                     static_cast<bool>(dataset[8uz]),
                   .loconet_fast_clock_rate = dataset[9uz],
-                  .loconet_mode = dataset[10uz],
+                  .loconet_mode =
+                    static_cast<CommonSettings::LocoNetMode>(dataset[10uz]),
                   .ext_settings =
                     static_cast<CommonSettings::ExtFlags>(dataset[11uz]),
-                  .purging_time = dataset[12uz],
-                  .bus_settings = dataset[13uz]});
+                  .purging_time =
+                    static_cast<CommonSettings::PurgingTime>(dataset[12uz]),
+                  .bus_flags =
+                    static_cast<CommonSettings::BusFlags>(dataset[13uz])});
           }
           break;
 
@@ -1540,9 +1703,11 @@ private:
                   .continue_reset_packet_count = dataset[5uz],
                   .program_package_count = dataset[6uz],
                   .bit_verify_to_one = static_cast<bool>(dataset[7uz]),
+                  .short_circuit_b_bus = dataset[8uz],
+                  .short_circuit_main_track = dataset[9uz],
                   .programming_ack_current = dataset[14uz],
                   .flags = static_cast<MmDccSettings::Flags>(dataset[15uz]),
-                  .output_voltage = static_cast<uint16_t>(
+                  .main_track_voltage = static_cast<uint16_t>(
                     static_cast<uint32_t>(dataset[17uz]) << 8u |
                     static_cast<uint32_t>(dataset[16uz]) << 0u),
                   .programming_voltage = static_cast<uint16_t>(
@@ -2268,6 +2433,103 @@ private:
     return ++it;
   }
 
+  /// \todo document 34472
+  Clients::iterator executeBootloader(Clients::iterator it) {
+    auto& [sock, client]{*it};
+
+    while (!empty(client.datasets)) {
+      auto& dataset{client.datasets.front()};
+      decode(dataset);
+
+      switch (dataset[2uz]) {
+        case 0x01u:
+          switch (dataset[3uz]) {
+            case 0x00u:
+              if (size(dataset) == 8uz) {
+                logf('C', sock, "BL_GET_INFO", dataset);
+                if constexpr (std::derived_from<Base, intf::Bootloader>)
+                  blGetInfo(sock, dataset);
+              }
+              break;
+            case 0x02u:
+              if (size(dataset) == 48uz) {
+                logf('C', sock, "BL_DISCOVERY", dataset);
+                if constexpr (std::derived_from<Base, intf::Bootloader>)
+                  blDiscovery(sock, dataset);
+              }
+              break;
+          }
+          break;
+        case 0x81u:
+          if (dataset[3uz] == 0x01u && size(dataset) == 16uz &&
+              little_endian_data2uint32(begin(dataset) + 8) == 0u &&
+              little_endian_data2uint32(begin(dataset) + 12) == 6u) {
+            logf('C', sock, "BL_READ_MAC", dataset);
+            if constexpr (std::derived_from<Base, intf::Bootloader>)
+              blReadMac(sock, dataset);
+          }
+          break;
+        case 0x82u:
+          if (dataset[3uz] == 0x01u && size(dataset) == 16uz &&
+              little_endian_data2uint32(begin(dataset) + 8) == 0u &&
+              little_endian_data2uint32(begin(dataset) + 12) == 12u) {
+            logf('C', sock, "BL_READ_IP_SETTINGS", dataset);
+            if constexpr (std::derived_from<Base, intf::Bootloader>)
+              blReadIpSettings(sock, dataset);
+          }
+          break;
+        case 0x83u:
+          if (dataset[3uz] == 0x01u && size(dataset) == 16uz &&
+              little_endian_data2uint32(begin(dataset) + 8) == 0u &&
+              little_endian_data2uint32(begin(dataset) + 12) == 63u) {
+            logf('C', sock, "BL_READ_CONTROL_BLOCK", dataset);
+            if constexpr (std::derived_from<Base, intf::Bootloader>)
+              blReadControlBlock(sock, dataset);
+          }
+          break;
+        case 0x84u:
+          if (dataset[3uz] == 0x01u && size(dataset) == 16uz &&
+              little_endian_data2uint32(begin(dataset) + 8) == 0u &&
+              little_endian_data2uint32(begin(dataset) + 12) == 32u) {
+            logf('C', sock, "BL_READ_DESCRIPTION", dataset);
+            if constexpr (std::derived_from<Base, intf::Bootloader>)
+              blReadDescription(sock, dataset);
+          }
+          break;
+      }
+
+      client.datasets.pop_front();
+    }
+
+    return ++it;
+  }
+
+  /// \todo document
+  void fillBlInfo(std::span<uint8_t, 104uz> info) {
+    auto const bl_info{this->info()};
+    auto const hw_info{this->hwInfo()};
+    uint32_2little_endian_data(std::to_underlying(hw_info.fw_version),
+                               begin(info));
+    uint32_2little_endian_data(std::to_underlying(hw_info.hw_type),
+                               begin(info) + 0x04);
+    uint16_2little_endian_data(bl_info.mode, begin(info) + 0x08);
+    uint16_2little_endian_data(bl_info.boot_code_version, begin(info) + 0x0A);
+    uint32_2little_endian_data(bl_info.part_id, begin(info) + 0x0C);
+    std::ranges::copy(bl_info.device_serial_number, begin(info) + 0x10);
+    uint32_2little_endian_data(bl_info.global_error, begin(info) + 0x20);
+    std::ranges::copy(bl_info.program_flash_signature, begin(info) + 0x24);
+    std::ranges::copy(bl_info.program_flash_settings, begin(info) + 0x34);
+    std::ranges::copy(bl_info.spi_flash_data_signature, begin(info) + 0x3C);
+    std::ranges::copy(bl_info.spi_flash_data_settings, begin(info) + 0x4C);
+    uint32_2little_endian_data(bl_info.spi_flash_id, begin(info) + 0x54);
+    uint32_2little_endian_data(bl_info.eeprom_size, begin(info) + 0x58);
+    uint32_2little_endian_data(bl_info.internal_flash_size, begin(info) + 0x5C);
+    uint32_2little_endian_data(bl_info.internal_flash_block_size,
+                               begin(info) + 0x60);
+    uint32_2little_endian_data(bl_info.internal_flash_start_address,
+                               begin(info) + 0x64);
+  }
+
   /// \todo document
   void logf(auto&&...) requires(!std::derived_from<Base, intf::Logging>)
   {}
@@ -2287,7 +2549,9 @@ private:
     static constexpr auto len_post_cmd{len_post_ip + 37uz + sizeof(' ')};
 
     // Single character identifying 'C'lient or 'S'erver message
-    static std::array<char, 1024uz> buffer{c, ' '};
+    static std::array<char, 1024uz> buffer;
+    buffer[0uz] = c;
+    buffer[1uz] = ' ';
 
     // IP
     sockaddr_in const* sin{reinterpret_cast<sockaddr_in const*>(&sock.addr)};
@@ -2314,16 +2578,15 @@ private:
                size(buffer) - len,
                std::forward<decltype(ts)>(ts)...);
 
+    // Terminate
+    buffer[len] = '\0';
+
     this->log(data(buffer));
   }
 
   Clients _clients;
   ztl::inplace_deque<Socket const*, Z21_SERVER_MAX_LOCO_ADDRESSES_PER_CLIENT>
     _cv_request_deque{};
-  HwType _hw_type;
 };
 
 } // namespace z21::server
-
-#undef Z21_REQUIRES
-#undef Z21_REQUIRE_BODY

@@ -38,9 +38,10 @@ struct CommonSettings {
   bool enable_bit_modify_on_long_address{};
 
   ///
-  enum KeyStopMode : uint8_t {
+  enum KeyStopModeFlags : uint8_t {
     TrackPowerOff = 0x00u,
     ToggleEmergencyStop = 0x01u,
+    EnableStopOnStart = 0x02u,
   } key_stop_mode{};
 
   ///
@@ -54,11 +55,16 @@ struct CommonSettings {
   ///
   bool enable_loconet_current_source{};
 
-  ///
+  /// deprecated? Z21 Maintenance Tool never sets this anything but 0?
   uint8_t loconet_fast_clock_rate{};
 
   ///
-  uint8_t loconet_mode{};
+  enum LocoNetMode : uint8_t {
+    Disabled = 0x00u,
+    GatewayOnly = 0x01u,
+    Slave = 0x02u,
+    Master = 0x03u,
+  } loconet_mode{};
 
   ///
   enum ExtFlags : uint8_t {
@@ -72,10 +78,19 @@ struct CommonSettings {
   } ext_settings{};
 
   ///
-  uint8_t purging_time{};
+  enum PurgingTime : uint8_t {
+    Off = 0x00u,
+    _1min = 0x01u,
+    _2min = 0x02u,
+    _4min = 0x03u,
+    _8min = 0x04u,
+    _15min = 0x05u,
+    _30min = 0x06u,
+    _60min = 0x07u,
+  } purging_time{};
 
   ///
-  uint8_t bus_settings{};
+  enum BusFlags : uint8_t {} bus_flags{};
 };
 
 } // namespace z21

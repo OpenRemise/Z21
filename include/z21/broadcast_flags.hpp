@@ -51,7 +51,7 @@ enum struct BroadcastFlags : uint32_t {
   Default = DrivingSwitching | RBus | LocoNet | LocoNetDetector,
 };
 
-ZTL_MAKE_ENUM_CLASS_FLAGS(BroadcastFlags)
+ZTL_MAKE_ENUM_STRUCT_FLAGS(BroadcastFlags)
 
 /// \todo remove
 inline void print_broadcast_flags(BroadcastFlags flags,
