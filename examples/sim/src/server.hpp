@@ -90,7 +90,7 @@ private:
   void mmDccSettings(z21::MmDccSettings const& mm_dcc_settings) final;
 
   // Log interface
-  void log(char const* str) final;
+  void log(std::string_view sv) final;
 
   // Utilities
   void receive();

@@ -30,4 +30,6 @@ bool Server::trackPower(bool on) {
 bool Server::stop() { return true; }
 
 // printf is sufficient
-void Server::log(char const* str) { printf("%s\n", str); }
+void Server::log(std::string_view sv) {
+  printf("%.*s\n", static_cast<int>(ssize(sv)), data(sv));
+}

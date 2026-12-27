@@ -430,11 +430,11 @@ void Server::updateLedStatus() {
 }
 
 // Append string to client or server log
-void Server::log(char const* str) {
-  QString tmp{str};
+void Server::log(std::string_view sv) {
+  QString tmp{{cbegin(sv), cend(sv)}};
   tmp.remove(0, 2);
-  if (str[0uz] == 'C') _client_log->append(tmp);
-  else if (str[0uz] == 'S') _server_log->append(tmp);
+  if (sv[0uz] == 'C') _client_log->append(tmp);
+  else if (sv[0uz] == 'S') _server_log->append(tmp);
   else assert(false);
 }
 

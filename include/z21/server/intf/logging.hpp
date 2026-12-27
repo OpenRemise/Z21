@@ -21,6 +21,8 @@
 
 #pragma once
 
+#include <string_view>
+
 namespace z21::server::intf {
 
 /// \todo document
@@ -28,7 +30,7 @@ struct Logging {
   /// Dtor
   virtual ~Logging() = default;
 
-  virtual void log(char const* str) = 0;
+  virtual void log(std::string_view sv) = 0;
 };
 
 } // namespace z21::server::intf
