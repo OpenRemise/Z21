@@ -2,7 +2,7 @@
 | ----------------- | ----- | -------- | -------- | -------- | -------- | -------- | -------- | -------- |
 
 # Z21 Example
-This example shows how to open a UDP socket on port 21105 and listen for incoming UDP datasets of the Z21 protocol. Received datasets are logged to stdout via default console output.
+This example shows how to open all Z21 UDP sockets and listen for incoming UDP datasets of the Z21 LAN- and BL protocol. Received datasets are logged to stdout via default console output.
 
 ## How to Use Example
 ### Hardware Required

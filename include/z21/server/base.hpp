@@ -2578,10 +2578,7 @@ private:
                size(buffer) - len,
                std::forward<decltype(ts)>(ts)...);
 
-    // Terminate
-    buffer[len] = '\0';
-
-    this->log(data(buffer));
+    this->log({data(buffer), len});
   }
 
   Clients _clients;

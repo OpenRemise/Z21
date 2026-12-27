@@ -1,5 +1,8 @@
 # Changelog
 
+##
+- Use `std::string_view` for logging ([#8](https://github.com/OpenRemise/Z21/issues/8))
+
 ## 0.5.0
 - Add [Z21 Maintenance Tool](https://www.z21.eu/en/products/z21-maintenance-tool) support ([#6](https://github.com/OpenRemise/Z21/issues/6))
 

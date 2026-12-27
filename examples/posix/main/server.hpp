@@ -19,7 +19,7 @@ private:
   bool stop() final;
 
   // Log received and transmitted data
-  void log(char const* str) final;
+  void log(std::string_view sv) final;
 
   bool _track_power{};
 };
