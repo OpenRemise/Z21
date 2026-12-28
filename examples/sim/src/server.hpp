@@ -114,6 +114,6 @@ private:
   ::System* _system{new ::System{this}};
   ::Settings* _settings{new ::Settings{this}};
 
-  decltype(open_sockets()) _socks{open_sockets()};
+  decltype(open_sockets()) _sock_fds{open_sockets()};
   bool _connected{};
 };

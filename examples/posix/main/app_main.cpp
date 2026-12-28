@@ -8,7 +8,7 @@
 
 namespace {
 
-void server_task(decltype(open_sockets()) const& socks) {
+void server_task(std::span<int const> sock_fds) {
   // IPv4 Internet domain socket address
   sockaddr_in dest_addr_ip4;
   socklen_t socklen{sizeof(dest_addr_ip4)};
@@ -18,10 +18,11 @@ void server_task(decltype(open_sockets()) const& socks) {
 
   // Receive UDP datasets using recvfrom and execute them in an endless loop
   for (Server server;;) {
-    for (auto const readfds{select_sockets(socks)}; auto sock : socks) {
-      if (!FD_ISSET(sock, &readfds)) continue;
+    for (auto const readfds{select_sockets(sock_fds)};
+         auto sock_fd : sock_fds) {
+      if (!FD_ISSET(sock_fd, &readfds)) continue;
 
-      if (auto const len{recvfrom(sock,
+      if (auto const len{recvfrom(sock_fd,
                                   reinterpret_cast<char*>(data(rx)),
                                   sizeof(rx) - 1,
                                   0,
@@ -32,7 +33,7 @@ void server_task(decltype(open_sockets()) const& socks) {
         std::exit(EXIT_FAILURE);
       } else if (len > 0) {
         server.receive(
-          {sock, reinterpret_cast<sockaddr*>(&dest_addr_ip4), socklen},
+          {sock_fd, reinterpret_cast<sockaddr*>(&dest_addr_ip4), socklen},
           {data(rx), static_cast<size_t>(len)});
         server.execute();
       }
@@ -44,13 +45,13 @@ void server_task(decltype(open_sockets()) const& socks) {
 
 // ESP32 entry point
 extern "C" void app_main() {
-  if (auto const socks{open_sockets()};
-      std::ranges::none_of(socks, [](auto sock) { return sock == -1; })) {
+  if (auto const sock_fds{open_sockets()}; std::ranges::none_of(
+        sock_fds, [](auto sock_fd) { return sock_fd == -1; })) {
     printf("sockets bound on ports %d, %d, %d\n",
            z21::ports[0uz],
            z21::ports[1uz],
            z21::ports[2uz]);
-    std::thread server_thread{server_task, socks};
+    std::thread server_thread{server_task, sock_fds};
     server_thread.join();
   } else {
     fprintf(stderr, "open_sockets failed %s\n", strerror(errno));

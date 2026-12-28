@@ -1,7 +1,8 @@
 # Changelog
 
-##
+## 0.5.1
 - Use `std::string_view` for logging ([#8](https://github.com/OpenRemise/Z21/issues/8))
+- Bugfix forward datasets by tag, not by port ([#10](https://github.com/OpenRemise/Z21/issues/10))
 
 ## 0.5.0
 - Add [Z21 Maintenance Tool](https://www.z21.eu/en/products/z21-maintenance-tool) support ([#6](https://github.com/OpenRemise/Z21/issues/6))

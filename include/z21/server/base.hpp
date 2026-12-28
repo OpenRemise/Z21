@@ -88,14 +88,10 @@ public:
   void execute() {
     auto const sys_state{intf::System::_sys_state};
     for (auto it{begin(_clients)}; it != end(_clients);)
-      if (auto const port{it->first.port()};
-          port == scan_port || port == main_port)
-        it = executeLan(it);
-      else if (port == bl_port) it = executeBootloader(it);
-      else {
-        it->second.datasets.clear();
-        ++it;
-      }
+      if (empty(it->second.datasets)) ++it;
+      else if (it->second.datasets.front()[1uz] & 0x80u)
+        it = executeBootloader(it);
+      else it = executeLan(it);
     if (sys_state != this->systemState()) broadcastSystemStateData();
   }
 
