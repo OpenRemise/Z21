@@ -55,6 +55,7 @@ The official documentation of the protocol can be downloaded from the ROCO homep
   - Switching :ballot_box_with_check:
   - System :ballot_box_with_check:
   - ZLink :negative_squared_cross_mark:
+  - Bootloader :ballot_box_with_check:
   - Logging :ballot_box_with_check:
 - Examples for Linux, Windows and ESP32
 
@@ -65,20 +66,20 @@ The official documentation of the protocol can be downloaded from the ROCO homep
 - [CMake](https://cmake.org/) ( >= 3.25 )
 - Optional
   - for building [ESP32](https://www.espressif.com/en/products/socs/esp32) example
-    - [ESP-IDF](https://github.com/espressif/esp-idf) ( >= 5.0.3 )
+    - [ESP-IDF](https://github.com/espressif/esp-idf) ( >= 5.4.0 )
 
 ### Installation
 This library is meant to be consumed with CMake,
 
 ```cmake
 # Either by including it with CPM
-cpmaddpackage("gh:OpenRemise/Z21@0.4.4")
+cpmaddpackage("gh:OpenRemise/Z21@0.5.1")
 
 # or the FetchContent module
 FetchContent_Declare(
   DCC
   GIT_REPOSITORY "https://github.com/OpenRemise/Z21"
-  GIT_TAG v0.4.4)
+  GIT_TAG v0.5.1)
 
 target_link_libraries(YourTarget PRIVATE Z21::Z21)
 ```
@@ -87,7 +88,7 @@ or, on [ESP32 platforms](https://www.espressif.com/en/products/socs/esp32), with
 ```yaml
 dependencies:
   openremise/z21:
-    version: "0.4.4"
+    version: "0.5.1"
 ```
 
 ### Build
@@ -110,7 +111,7 @@ A container recipe is available that builds the simulator and serves its Qt UI t
 docker build -t z21sim-webui -f docker/Dockerfile .
 
 # Run, exposing the noVNC UI and the UDP ports the simulator listens on
-docker run --rm -p 6080:6080 -p 21105:21105/udp -p 21106:21106/udp z21sim-webui
+docker run --rm -p 6080:6080 -p 21105:21105/udp -p 21106:21106/udp -p 34472:34472/udp z21sim-webui
 ```
 Open `http://localhost:6080` to interact with the simulator UI from your browser. Optional environment overrides: `GEOMETRY` (default `1920x1080`), `WEB_PORT` (default `6080`), `VNC_PORT` (default `5900`). Persist settings by binding a host file to `/opt/z21sim/config.ini`.
 Notes:
@@ -121,7 +122,7 @@ Notes:
 On [ESP32 platforms](https://www.espressif.com/en/products/socs/esp32) examples from the [examples](https://github.com/OpenRemise/Z21/raw/master/examples) subfolder can be built directly using the [IDF Frontend](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-guides/tools/idf-py.html).
 
 ```sh
-idf.py create-project-from-example "openremise/z21^0.4.4:esp32"
+idf.py create-project-from-example "openremise/z21^0.5.1:esp32"
 ```
 
 ## Usage
@@ -129,12 +130,12 @@ idf.py create-project-from-example "openremise/z21^0.4.4:esp32"
 ### Server
 To create a server it is necessary to derive from `z21::server::Base`. The class uses a mixture of static and dynamic polymorphism, where the desired interfaces must be passed as template arguments, but the actual implementations of these interfaces are classic virtual methods. The interfaces have no dependencies on each other and can be freely selected according to requirements. The only exception to this is the [System interface](#system), which is **mandatory** because it covers basic functions of the protocol. An implementation of such an (almost) minimal version can be found in the [POSIX/ESP32 example](https://github.com/OpenRemise/Z21/tree/master/examples/posix).
 
-This example is also an excellent way to see what receiving and transmitting data might look like. The Z21 protocol uses [UDP](https://en.wikipedia.org/wiki/User_Datagram_Protocol) over port 21105 or 21106, although control applications on the client should prefer 21105.
+This example is also an excellent way to see what receiving and transmitting data might look like. The Z21 protocol uses [UDP](https://en.wikipedia.org/wiki/User_Datagram_Protocol) over port 21105 or 21106, although control applications on the client should prefer 21105. In addition, the [Z21 Suite](https://www.z21.eu/en/products/z21-suite) and the (deprecated) [Z21 Maintenance Tool](https://www.z21.eu/en/products/z21-maintenance-tool) use port 34472 for configuration.
 
 #### Receiving
 The following snippet shows what a task that reads data via [recvfrom](https://pubs.opengroup.org/onlinepubs/000095399/functions/recvfrom.html) and passes it to the server can look like.
 ```cpp
-void server_task(int sock) {
+void server_task(std::span<int const> sock_fds) {
   // IPv4 Internet domain socket address
   sockaddr_in dest_addr_ip4;
   socklen_t socklen{sizeof(dest_addr_ip4)};
@@ -144,23 +145,26 @@ void server_task(int sock) {
 
   // Receive UDP datasets using recvfrom and execute them in an endless loop
   for (Server server;;) {
-    if (auto const len{recvfrom(sock,
-                                reinterpret_cast<char*>(data(rx)),
-                                sizeof(rx) - 1,
-                                0,
-                                reinterpret_cast<sockaddr*>(&dest_addr_ip4),
-                                &socklen)};
-        len < 0) {
-      printf("recvfrom failed %s\n", strerror(errno));
-      std::exit(-1);
-    } else if (len > 0) {
-      server.receive(
-        {sock, reinterpret_cast<sockaddr*>(&dest_addr_ip4), socklen},
-        {data(rx), static_cast<size_t>(len)});
-      server.execute();
-    }
+    for (auto const readfds{select_sockets(sock_fds)};
+         auto sock_fd : sock_fds) {
+      if (!FD_ISSET(sock_fd, &readfds)) continue;
 
-    std::this_thread::sleep_for(10ms);
+      if (auto const len{recvfrom(sock_fd,
+                                  reinterpret_cast<char*>(data(rx)),
+                                  sizeof(rx) - 1,
+                                  0,
+                                  reinterpret_cast<sockaddr*>(&dest_addr_ip4),
+                                  &socklen)};
+          len < 0) {
+        fprintf(stderr, "recvfrom failed %s\n", strerror(errno));
+        std::exit(EXIT_FAILURE);
+      } else if (len > 0) {
+        server.receive(
+          {sock_fd, reinterpret_cast<sockaddr*>(&dest_addr_ip4), socklen},
+          {data(rx), static_cast<size_t>(len)});
+        server.execute();
+      }
+    }
   }
 }
 ```
@@ -185,21 +189,22 @@ void Server::transmit(z21::Socket const& sock,
 ```
 
 ### Interfaces
-| Interface                        | Responsibility                                                         |
-| -------------------------------- | ---------------------------------------------------------------------- |
-| [Can](#can)                      | Send and receive messages from CAN occupancy detectors                 |
-| [Driving](#driving)              | Control mobile decoders                                                |
-| [FastClock](#fastclock)          | Control fast clock                                                     |
-| [LocoNet](#loconet)              | Send and receive messages from LocoNet gateway                         |
-| [Programming](#programming)      | Reading and writing decoder CVs in service or POM mode                 |
-| [RailCom](#railcom)              | Reading RailCom data of mobile decoders                                |
-| [RBus](#rbus)                    | Send and receive messages from R-Bus feedback modules                  |
-| [Settings](#settings)            | Change persistently stored settings                                    |
-| [Switching](#switching)          | Control stationary decoders                                            |
-| [System](#system) (**required**) | System features (e.g. track power, get hardware information, ...)      |
-| [ZLink](#zlink)                  | Send and receive messages from zLink devices                           |
-|                                  |                                                                        |
-| [Logging](#logging)              | Print received and transmitted UDP datasets (not part of Z21 protocol) |
+| Interface                        | Responsibility                                                                                                                                                    |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Can](#can)                      | Send and receive messages from CAN occupancy detectors                                                                                                            |
+| [Driving](#driving)              | Control mobile decoders                                                                                                                                           |
+| [FastClock](#fastclock)          | Control fast clock                                                                                                                                                |
+| [LocoNet](#loconet)              | Send and receive messages from LocoNet gateway                                                                                                                    |
+| [Programming](#programming)      | Reading and writing decoder CVs in service or POM mode                                                                                                            |
+| [RailCom](#railcom)              | Reading RailCom data of mobile decoders                                                                                                                           |
+| [RBus](#rbus)                    | Send and receive messages from R-Bus feedback modules                                                                                                             |
+| [Settings](#settings)            | Change persistently stored settings                                                                                                                               |
+| [Switching](#switching)          | Control stationary decoders                                                                                                                                       |
+| [System](#system) (**required**) | System features (e.g. track power, get hardware information, ...)                                                                                                 |
+| [ZLink](#zlink)                  | Send and receive messages from zLink devices                                                                                                                      |
+|                                  |                                                                                                                                                                   |
+| [Bootloader](#bootloader)        | Connect to the [Z21 Suite](https://www.z21.eu/en/products/z21-suite) and (deprecated) [Z21 Maintenance Tool](https://www.z21.eu/en/products/z21-maintenance-tool) |
+| [Logging](#logging)              | Print received and transmitted UDP datasets (not part of Z21 protocol)                                                                                            |
 
 #### Can
 :construction:
@@ -302,6 +307,9 @@ virtual void broadcastSystemStateData() = 0;
 #### ZLink
 :construction:
 
+#### Bootloader
+:construction:
+
 #### Logging
 :construction:
 
@@ -373,6 +381,12 @@ virtual void broadcastSystemStateData() = 0;
 | LAN_DECODER_SET_DESCRIPTION       | ?                                                    | ?                           |
 | LAN_DECODER_SYSTEMSTATE_GETDATA   | ?                                                    | ?                           |
 | LAN_ZLINK_GET_HWINFO              | ?                                                    | ?                           |
+| BL_GET_INFO                       | Reply_to_BL_GET_INFO                                 | -                           |
+| BL_DISCOVERY                      | Reply_to_BL_DISCOVERY                                | -                           |
+| BL_READ_MAC                       | Reply_to_BL_READ_MAC                                 | -                           |
+| BL_READ_IP_SETTINGS               | Reply_to_BL_READ_IP_SETTINGS                         | -                           |
+| BL_READ_CONTROL_BLOCK             | Reply_to_BL_READ_CONTROL_BLOCK                       | -                           |
+| BL_READ_DESCRIPTION               | Reply_to_BL_READ_DESCRIPTION                         | -                           |
 
 ## Broadcasts
 | Broadcast                               |

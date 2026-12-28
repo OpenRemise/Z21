@@ -393,11 +393,11 @@ void Server::receive() {
   std::array<uint8_t, Z21_MAX_PAYLOAD_SIZE> rx;
 
   // Receive UDP datasets using recvfrom and execute them
-  for (auto const readfds{select_sockets(_socks, timeval{})};
-       auto sock : _socks) {
-    if (!FD_ISSET(sock, &readfds)) continue;
+  for (auto const readfds{select_sockets(_sock_fds, timeval{})};
+       auto sock_fd : _sock_fds) {
+    if (!FD_ISSET(sock_fd, &readfds)) continue;
 
-    if (auto const len{recvfrom(sock,
+    if (auto const len{recvfrom(sock_fd,
                                 reinterpret_cast<char*>(std::data(rx)),
                                 sizeof(rx) - 1,
                                 0,
@@ -405,7 +405,7 @@ void Server::receive() {
                                 &socklen)};
         len >= 0) {
       ServerBase::receive(
-        {sock, reinterpret_cast<sockaddr*>(&dest_addr_ip4), socklen},
+        {sock_fd, reinterpret_cast<sockaddr*>(&dest_addr_ip4), socklen},
         {std::data(rx), static_cast<size_t>(len)});
       execute();
     }

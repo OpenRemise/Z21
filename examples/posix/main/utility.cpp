@@ -20,15 +20,15 @@ int open_socket(uint16_t port) {
   }
 #endif
 
-  int const sock{socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)};
+  int const sock_fd{socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)};
 
 #if defined(_WIN32)
-  if (sock == INVALID_SOCKET) {
+  if (sock_fd == INVALID_SOCKET) {
     fprintf(stderr, "socket failed: %d\n", WSAGetLastError());
     return -1;
   }
 #else
-  if (sock < 0) {
+  if (sock_fd < 0) {
     fprintf(stderr, "socket failed: %s\n", strerror(errno));
     return -1;
   }
@@ -39,16 +39,36 @@ int open_socket(uint16_t port) {
   addr.sin_addr.s_addr = htonl(INADDR_ANY);
   addr.sin_port = htons(port);
 
-  if (bind(sock, reinterpret_cast<sockaddr*>(&addr), sizeof(addr))) {
+  if (bind(sock_fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr))) {
 #if defined(_WIN32)
     fprintf(stderr, "bind failed: %d\n", WSAGetLastError());
-    closesocket(sock);
+    closesocket(sock_fd);
 #else
     fprintf(stderr, "bind failed: %s\n", strerror(errno));
-    close(sock);
+    close(sock_fd);
 #endif
     return -1;
   }
 
-  return sock;
+  return sock_fd;
+}
+
+fd_set select_sockets(std::span<int const> sock_fds,
+                      std::optional<timeval> timeout) {
+  fd_set readfds{};
+  for (auto sock_fd : sock_fds) FD_SET(sock_fd, &readfds);
+  if (auto const nfds{*std::ranges::max_element(sock_fds) + 1};
+      select(nfds,
+             &readfds,
+             nullptr,
+             nullptr,
+             timeout ? std::addressof(timeout.value()) : nullptr) < 0) {
+#if defined(_WIN32)
+    fprintf(stderr, "select failed: %d\n", WSAGetLastError());
+#else
+    fprintf(stderr, "select failed: %s\n", strerror(errno));
+#endif
+    readfds = {};
+  }
+  return readfds;
 }
