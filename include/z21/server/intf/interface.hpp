@@ -21,7 +21,7 @@
 
 #pragma once
 
-#include <ztl/type_traits.hpp>
+#include <concepts>
 #include "bootloader.hpp"
 #include "can.hpp"
 #include "dcc.hpp"
@@ -41,20 +41,18 @@ namespace z21::server::intf {
 
 /// \todo document
 template<typename T>
-concept Interface = ztl::contains_type_v<T,
-                                         std::tuple<intf::Bootloader,
-                                                    intf::Can,
-                                                    intf::Dcc,
-                                                    intf::Driving,
-                                                    intf::FastClock,
-                                                    intf::LocoNet,
-                                                    intf::Logging,
-                                                    intf::Programming,
-                                                    intf::RailCom,
-                                                    intf::RBus,
-                                                    intf::Settings,
-                                                    intf::Switching,
-                                                    intf::System, // Required
-                                                    intf::ZLink>>;
+concept Interface = std::derived_from<T, intf::Bootloader> ||  //
+                    std::derived_from<T, intf::System> ||      // Required
+                    std::derived_from<T, intf::Settings> ||    //
+                    std::derived_from<T, intf::Driving> ||     //
+                    std::derived_from<T, intf::Switching> ||   //
+                    std::derived_from<T, intf::Programming> || //
+                    std::derived_from<T, intf::RBus> ||        //
+                    std::derived_from<T, intf::RailCom> ||     //
+                    std::derived_from<T, intf::LocoNet> ||     //
+                    std::derived_from<T, intf::Can> ||         //
+                    std::derived_from<T, intf::ZLink> ||       //
+                    std::derived_from<T, intf::FastClock> ||   //
+                    std::derived_from<T, intf::Logging>;       //
 
 } // namespace z21::server::intf

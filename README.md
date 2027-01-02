@@ -44,18 +44,18 @@ The official documentation of the protocol can be downloaded from the ROCO homep
 ## Features
 - Platform-independent
 - Fine grained [interfaces](#interfaces) ( :ballot_box_with_check: done / :negative_squared_cross_mark: todo)
-  - Can :negative_squared_cross_mark:
-  - Driving :ballot_box_with_check:
-  - FastClock :negative_squared_cross_mark:
-  - LocoNet :negative_squared_cross_mark:
-  - Programming :ballot_box_with_check:
-  - RailCom :ballot_box_with_check:
-  - RBus :negative_squared_cross_mark:
-  - Settings :ballot_box_with_check:
-  - Switching :ballot_box_with_check:
-  - System :ballot_box_with_check:
-  - ZLink :negative_squared_cross_mark:
   - Bootloader :ballot_box_with_check:
+  - System :ballot_box_with_check:
+  - Settings :ballot_box_with_check:
+  - Driving :ballot_box_with_check:
+  - Switching :ballot_box_with_check:
+  - Programming :ballot_box_with_check:
+  - RBus :negative_squared_cross_mark:
+  - RailCom :ballot_box_with_check:
+  - LocoNet :negative_squared_cross_mark:
+  - Can :negative_squared_cross_mark:
+  - ZLink :negative_squared_cross_mark:
+  - FastClock :negative_squared_cross_mark:
   - Logging :ballot_box_with_check:
 - Examples for Linux, Windows and ESP32
 
@@ -191,46 +191,22 @@ void Server::transmit(z21::Socket const& sock,
 ### Interfaces
 | Interface                        | Responsibility                                                                                                                                                    |
 | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Can](#can)                      | Send and receive messages from CAN occupancy detectors                                                                                                            |
-| [Driving](#driving)              | Control mobile decoders                                                                                                                                           |
-| [FastClock](#fastclock)          | Control fast clock                                                                                                                                                |
-| [LocoNet](#loconet)              | Send and receive messages from LocoNet gateway                                                                                                                    |
-| [Programming](#programming)      | Reading and writing decoder CVs in service or POM mode                                                                                                            |
-| [RailCom](#railcom)              | Reading RailCom data of mobile decoders                                                                                                                           |
-| [RBus](#rbus)                    | Send and receive messages from R-Bus feedback modules                                                                                                             |
-| [Settings](#settings)            | Change persistently stored settings                                                                                                                               |
-| [Switching](#switching)          | Control stationary decoders                                                                                                                                       |
-| [System](#system) (**required**) | System features (e.g. track power, get hardware information, ...)                                                                                                 |
-| [ZLink](#zlink)                  | Send and receive messages from zLink devices                                                                                                                      |
-|                                  |                                                                                                                                                                   |
 | [Bootloader](#bootloader)        | Connect to the [Z21 Suite](https://www.z21.eu/en/products/z21-suite) and (deprecated) [Z21 Maintenance Tool](https://www.z21.eu/en/products/z21-maintenance-tool) |
+| [System](#system) (**required**) | System features (e.g. track power, get hardware information, ...)                                                                                                 |
+| [Settings](#settings)            | Change persistently stored settings                                                                                                                               |
+| [Driving](#driving)              | Control mobile decoders                                                                                                                                           |
+| [Switching](#switching)          | Control stationary decoders                                                                                                                                       |
+| [Programming](#programming)      | Reading and writing decoder CVs in service or POM mode                                                                                                            |
+| [RBus](#rbus)                    | Send and receive messages from R-Bus feedback modules                                                                                                             |
+| [RailCom](#railcom)              | Reading RailCom data of mobile decoders                                                                                                                           |
+| [LocoNet](#loconet)              | Send and receive messages from LocoNet gateway                                                                                                                    |
+| [Can](#can)                      | Send and receive messages from CAN occupancy detectors                                                                                                            |
+| [ZLink](#zlink)                  | Send and receive messages from zLink devices                                                                                                                      |
+| [FastClock](#fastclock)          | Control fast clock                                                                                                                                                |
+|                                  |                                                                                                                                                                   |
 | [Logging](#logging)              | Print received and transmitted UDP datasets (not part of Z21 protocol)                                                                                            |
 
-#### Can
-:construction:
-
-#### Driving
-:construction:
-
-#### FastClock
-:construction:
-
-#### LocoNet
-:construction:
-
-#### Programming
-:construction:
-
-#### RailCom
-:construction:
-
-#### RBus
-:construction:
-
-#### Settings
-:construction:
-
-#### Switching
+#### Bootloader
 :construction:
 
 #### System
@@ -304,10 +280,34 @@ virtual void broadcastStopped() = 0;
 virtual void broadcastSystemStateData() = 0;
 ```
 
+#### Settings
+:construction:
+
+#### Driving
+:construction:
+
+#### Switching
+:construction:
+
+#### Programming
+:construction:
+
+#### RBus
+:construction:
+
+#### RailCom
+:construction:
+
+#### LocoNet
+:construction:
+
+#### Can
+:construction:
+
 #### ZLink
 :construction:
 
-#### Bootloader
+#### FastClock
 :construction:
 
 #### Logging

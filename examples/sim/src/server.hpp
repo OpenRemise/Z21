@@ -14,8 +14,11 @@
 
 using ServerBase = z21::server::Base<z21::server::intf::Bootloader,
                                      z21::server::intf::System,
-                                     z21::server::intf::Dcc,
                                      z21::server::intf::Settings,
+                                     z21::server::intf::Driving,
+                                     z21::server::intf::Switching,
+                                     z21::server::intf::Programming,
+                                     z21::server::intf::RailCom,
                                      z21::server::intf::Logging>;
 
 // Implementation of Z21 server
@@ -47,6 +50,12 @@ private:
   void logoff(z21::Socket const&) final;
   [[nodiscard]] virtual z21::XVersion xVersion() const final;
   [[nodiscard]] z21::SystemState& systemState() final;
+
+  // Settings interface
+  [[nodiscard]] z21::CommonSettings commonSettings() final;
+  void commonSettings(z21::CommonSettings const& common_settings) final;
+  [[nodiscard]] z21::MmDccSettings mmDccSettings() final;
+  void mmDccSettings(z21::MmDccSettings const& mm_dcc_settings) final;
 
   // Driving interface
   void locoEStop(uint16_t loco_addr) final;
@@ -82,12 +91,6 @@ private:
 
   // RailCom interface
   [[nodiscard]] z21::RailComData railComData(uint16_t loco_addr) final;
-
-  // Settings interface
-  [[nodiscard]] z21::CommonSettings commonSettings() final;
-  void commonSettings(z21::CommonSettings const& common_settings) final;
-  [[nodiscard]] z21::MmDccSettings mmDccSettings() final;
-  void mmDccSettings(z21::MmDccSettings const& mm_dcc_settings) final;
 
   // Log interface
   void log(std::string_view sv) final;

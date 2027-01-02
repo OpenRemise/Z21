@@ -206,6 +206,26 @@ z21::SystemState& Server::systemState() {
   return sys_state;
 }
 
+// LAN_GET_COMMON_SETTINGS
+z21::CommonSettings Server::commonSettings() {
+  return _settings->commonSettings();
+}
+
+// LAN_SET_COMMON_SETTINGS
+void Server::commonSettings(z21::CommonSettings const& common_settings) {
+  _settings->commonSettings(common_settings);
+}
+
+// LAN_GET_MMDCC_SETTINGS
+z21::MmDccSettings Server::mmDccSettings() {
+  return _settings->mmDccSettings();
+}
+
+// LAN_SET_MMDCC_SETTINGS
+void Server::mmDccSettings(z21::MmDccSettings const& mm_dcc_settings) {
+  _settings->mmDccSettings(mm_dcc_settings);
+}
+
 // LAN_X_SET_LOCO_E_STOP
 void Server::locoEStop(uint16_t loco_addr) { _loco_list->locoEStop(loco_addr); }
 
@@ -363,24 +383,13 @@ z21::RailComData Server::railComData(uint16_t loco_addr) {
   };
 }
 
-// LAN_GET_COMMON_SETTINGS
-z21::CommonSettings Server::commonSettings() {
-  return _settings->commonSettings();
-}
-
-// LAN_SET_COMMON_SETTINGS
-void Server::commonSettings(z21::CommonSettings const& common_settings) {
-  _settings->commonSettings(common_settings);
-}
-
-// LAN_GET_MMDCC_SETTINGS
-z21::MmDccSettings Server::mmDccSettings() {
-  return _settings->mmDccSettings();
-}
-
-// LAN_SET_MMDCC_SETTINGS
-void Server::mmDccSettings(z21::MmDccSettings const& mm_dcc_settings) {
-  _settings->mmDccSettings(mm_dcc_settings);
+// Append string to client or server log
+void Server::log(std::string_view sv) {
+  QString tmp{{cbegin(sv), cend(sv)}};
+  tmp.remove(0, 2);
+  if (sv[0uz] == 'C') _client_log->append(tmp);
+  else if (sv[0uz] == 'S') _server_log->append(tmp);
+  else assert(false);
 }
 
 // Receive from socket (periodically called)
@@ -427,15 +436,6 @@ void Server::updateLedStatus() {
              (central_state & z21::CentralState::EmergencyStop)))
     emit ledStatus(Led::Stop);
   else emit ledStatus(Led::NormalOperation);
-}
-
-// Append string to client or server log
-void Server::log(std::string_view sv) {
-  QString tmp{{cbegin(sv), cend(sv)}};
-  tmp.remove(0, 2);
-  if (sv[0uz] == 'C') _client_log->append(tmp);
-  else if (sv[0uz] == 'S') _server_log->append(tmp);
-  else assert(false);
 }
 
 // Connected, enable UI and update LED status

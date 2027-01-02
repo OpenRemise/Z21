@@ -45,7 +45,7 @@
 namespace z21::server {
 
 template<intf::Interface... Ts>
-requires ztl::contains_type_v<intf::System, std::tuple<Ts...>>
+requires(std::derived_from<Ts, intf::System> || ...)
 class Base : public Ts... {
   struct Client {
     Datasets datasets{};
